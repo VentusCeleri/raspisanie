@@ -15,7 +15,7 @@ enum ScheduleSource {
     static let shareMessage = "Пары РГУ — расписание Губкина в телефоне"
     static let authorChannel = URL(string: "https://t.me/neuro_s_nulya")!
 
-    private static var dir: URL {
+    static var dir: URL {
         let fm = FileManager.default
         let d = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? fm.createDirectory(at: d, withIntermediateDirectories: true)
@@ -78,7 +78,7 @@ enum ScheduleSource {
 
     // MARK: network
 
-    private static func get(_ path: String) async throws -> Data {
+    static func get(_ path: String) async throws -> Data {
         var comps = URLComponents(url: site.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970) / 60))]
         let request = URLRequest(url: comps.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)

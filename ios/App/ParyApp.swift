@@ -4,18 +4,40 @@ import WidgetKit
 @main
 struct ParyApp: App {
     @StateObject private var model = AppModel()
+    @StateObject private var teachers = TeachersModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
                 .environmentObject(model)
+                .environmentObject(teachers)
                 .preferredColorScheme(model.settings.appearanceMode.colorScheme)
-                .task { await model.refresh() }
+                .task {
+                    await model.refresh()
+                    await teachers.refresh()
+                }
                 .onChange(of: scenePhase) { _, phase in
                     if phase == .active { Task { await model.refreshIfStale() } }
                 }
         }
+    }
+}
+
+/// Bottom tabs: the group schedule and the teacher search.
+struct RootView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let c = model.palette.colors(scheme)
+        TabView {
+            ContentView()
+                .tabItem { Label("Пары", systemImage: "calendar") }
+            TeachersView()
+                .tabItem { Label("Преподаватели", systemImage: "person.2") }
+        }
+        .tint(c.accent)
     }
 }
 

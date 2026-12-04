@@ -41,7 +41,8 @@ struct ScheduleData: Decodable {
 
 /// One class as stored in data.json:
 /// d — date (yyyy-MM-dd), t — start (H:mm), n — number of slots, s — subject, ty — type,
-/// r — room, te — teacher, sg — subgroup (0 = whole group), note, st — cancel/moved, mil — military.
+/// r — room, te — teacher, sg — subgroup (0 = whole group), note, st — cancel/moved, mil — military,
+/// g — groups at the class (teacher files only; there `te` lists co-teachers).
 struct Lesson: Decodable, Hashable, Identifiable {
     let d: String
     let t: String
@@ -54,17 +55,18 @@ struct Lesson: Decodable, Hashable, Identifiable {
     let note: String
     let st: String
     let mil: Bool
+    let g: String
 
-    var id: String { [d, t, s, ty, r, String(sg), st].joined(separator: "|") }
+    var id: String { [d, t, s, ty, r, String(sg), st, g].joined(separator: "|") }
     var isCancelled: Bool { !st.isEmpty }
     var isExam: Bool { ty == "Экзамен" }
 
-    private enum CodingKeys: String, CodingKey { case d, t, n, s, ty, r, te, sg, note, st, mil }
+    private enum CodingKeys: String, CodingKey { case d, t, n, s, ty, r, te, sg, note, st, mil, g }
 
     init(d: String, t: String, n: Int = 1, s: String, ty: String = "", r: String = "", te: String = "",
-         sg: Int = 0, note: String = "", st: String = "", mil: Bool = false) {
+         sg: Int = 0, note: String = "", st: String = "", mil: Bool = false, g: String = "") {
         self.d = d; self.t = t; self.n = n; self.s = s; self.ty = ty; self.r = r
-        self.te = te; self.sg = sg; self.note = note; self.st = st; self.mil = mil
+        self.te = te; self.sg = sg; self.note = note; self.st = st; self.mil = mil; self.g = g
     }
 
     init(from decoder: Decoder) throws {
@@ -80,6 +82,7 @@ struct Lesson: Decodable, Hashable, Identifiable {
         note = c.flexString(.note)
         st = c.flexString(.st)
         mil = (c.flexInt(.mil) ?? 0) != 0
+        g = c.flexString(.g)
     }
 }
 

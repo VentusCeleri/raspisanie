@@ -40,6 +40,7 @@ struct ContentView: View {
                 .padding(.bottom, 24)
             }
             .refreshable { await model.refresh() }
+            .navigationDestination(for: TeacherInfo.self) { TeacherScheduleView(teacher: $0) }
             .background(c.bg.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(c.bg, for: .navigationBar)
@@ -164,6 +165,7 @@ struct NowCard: View {
     let lessons: [TimedLesson]
     let now: Date
     let c: Swatch
+    var emptyText = "В расписании впереди пусто — каникулы или данные ещё не выложены."
 
     var body: some View {
         let state = NowState(lessons: lessons, now: now)
@@ -200,7 +202,7 @@ struct NowCard: View {
                 }
             } else {
                 Text("Пар больше нет").font(.headline).foregroundStyle(c.ink)
-                Text("В расписании впереди пусто — каникулы или данные ещё не выложены.")
+                Text(emptyText)
                     .font(.subheadline).foregroundStyle(c.muted)
             }
         }
@@ -222,7 +224,8 @@ struct NowCard: View {
     }
 
     private func subtitle(_ l: Lesson) -> String {
-        var parts = [l.ty.isEmpty ? nil : l.ty, l.n > 1 ? "×\(l.n)" : nil, l.te.isEmpty ? nil : l.te]
+        var parts = [l.ty.isEmpty ? nil : l.ty, l.n > 1 ? "×\(l.n)" : nil, l.g.isEmpty ? nil : l.g,
+                     l.te.isEmpty ? nil : l.te]
         if l.sg != 0 { parts.append("\(l.sg) подгр.") }
         return parts.compactMap { $0 }.joined(separator: " · ")
     }
@@ -319,6 +322,7 @@ struct DayList: View {
 struct LessonRow: View {
     let item: TimedLesson
     let c: Swatch
+    @EnvironmentObject private var teachers: TeachersModel
 
     var body: some View {
         let l = item.lesson
@@ -340,8 +344,11 @@ struct LessonRow: View {
                     if l.sg != 0 { Tag(text: "\(l.sg) подгр.", color: c.muted) }
                     if l.mil { Tag(text: "военка", color: c.muted) }
                 }
+                if !l.g.isEmpty {
+                    Text(l.g).font(.footnote.weight(.semibold)).foregroundStyle(c.ink)
+                }
                 if !l.te.isEmpty {
-                    Text(l.te).font(.footnote).foregroundStyle(c.muted)
+                    teacherLine(l.te)
                 }
                 if !l.note.isEmpty {
                     Text(l.note).font(.footnote.weight(.semibold)).foregroundStyle(c.exam)
@@ -356,6 +363,29 @@ struct LessonRow: View {
         .padding(14)
         .background(c.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .opacity(l.isCancelled ? 0.55 : (item.end < Date() ? 0.6 : 1))
+    }
+
+    /// Teacher names; the ones with a schedule open it (Teachers tab data).
+    @ViewBuilder
+    private func teacherLine(_ te: String) -> some View {
+        let linked = teachers.teachers(in: te)
+        if linked.isEmpty {
+            Text(te).font(.footnote).foregroundStyle(c.muted)
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(linked) { t in
+                    NavigationLink(value: t) {
+                        HStack(spacing: 3) {
+                            Text(t.name)
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(c.accent)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
     }
 }
 
