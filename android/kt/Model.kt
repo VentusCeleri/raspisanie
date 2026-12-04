@@ -8,12 +8,15 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-/** One class as stored in data.json / g/<id>.json (see sync.py). */
+/**
+ * One class as stored in data.json / g/<id>.json (see sync.py).
+ * Teacher files t/<id>.json (teachers.py) add `g` — groups at the class; there `te` lists co-teachers.
+ */
 data class Lesson(
     val d: String, val t: String, val n: Int, val s: String, val ty: String, val r: String,
-    val te: String, val sg: Int, val note: String, val st: String, val mil: Boolean,
+    val te: String, val sg: Int, val note: String, val st: String, val mil: Boolean, val g: String = "",
 ) {
-    val id: String get() = listOf(d, t, s, ty, r, sg.toString(), st).joinToString("|")
+    val id: String get() = listOf(d, t, s, ty, r, sg.toString(), st, g).joinToString("|")
     val isCancelled: Boolean get() = st.isNotEmpty()
     val isExam: Boolean get() = ty == "Экзамен"
 
@@ -24,6 +27,7 @@ data class Lesson(
                 s = o.optString("s"), ty = o.optString("ty"), r = o.optString("r"), te = o.optString("te"),
                 sg = o.optInt("sg", 0), note = o.optString("note"), st = o.optString("st"),
                 mil = when (val m = o.opt("mil")) { is Boolean -> m; is Number -> m.toInt() != 0; else -> false },
+                g = o.optString("g"),
             )
         }.getOrNull()
     }
@@ -71,6 +75,33 @@ data class GroupInfo(val id: Int, val code: String, val f: String) {
                 arr.optJSONObject(i)?.let { GroupInfo(it.optInt("id"), it.optString("code"), it.optString("f")) }
             }.filter { it.id != 0 }
         }
+    }
+}
+
+/** One entry of teachers.json: id → t/<id>.json, main subjects tell namesakes apart. */
+data class TeacherInfo(val id: String, val name: String, val subjects: List<String>) {
+    fun matches(query: String): Boolean {
+        val q = normalize(query)
+        val n = normalize(name)
+        return q.isEmpty() || n.startsWith(q) || (q.length >= 3 && n.contains(q))
+    }
+
+    companion object {
+        fun normalize(s: String) = s.lowercase().replace('ё', 'е').filter { it.isLetter() }
+
+        fun parseIndex(text: String): List<TeacherInfo> {
+            val arr = JSONObject(text).optJSONArray("teachers") ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                val subj = o.optJSONArray("s")
+                TeacherInfo(o.optString("id"), o.optString("name"),
+                            (0 until (subj?.length() ?: 0)).map { subj!!.optString(it) }.filter { it.isNotEmpty() })
+            }.filter { it.id.isNotEmpty() && it.name.isNotEmpty() }
+        }
+
+        /** «Иванов И.И., Петров П.П.» → names. */
+        fun split(te: String): List<String> =
+            te.split(',', ';').map { it.split(' ').filter { w -> w.isNotEmpty() }.joinToString(" ") }.filter { it.isNotEmpty() }
     }
 }
 

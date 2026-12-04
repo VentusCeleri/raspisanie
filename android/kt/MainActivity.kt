@@ -28,11 +28,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -108,6 +112,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    // ---- teachers
+
+    val teachers = MutableStateFlow(Repository.cachedTeachers(app))
+    val teachersLoading = MutableStateFlow(false)
+    val recentTeachers = MutableStateFlow(Repository.recentTeachers(app))
+    val teacher = MutableStateFlow<TeacherInfo?>(null)
+    val teacherData = MutableStateFlow<ScheduleData?>(null)
+    val teacherOffline = MutableStateFlow(false)
+    val teacherLoading = MutableStateFlow(false)
+    private var teachersFetch = 0L
+
+    fun loadTeachers(force: Boolean = false) {
+        if (teachersLoading.value) return
+        if (!force && System.currentTimeMillis() - teachersFetch < 30 * 60_000) return
+        viewModelScope.launch {
+            teachersLoading.value = true
+            val list = Repository.loadTeachers(ctx)
+            if (list.isNotEmpty()) { teachers.value = list; teachersFetch = System.currentTimeMillis() }
+            teachersLoading.value = false
+        }
+    }
+
+    fun openTeacher(t: TeacherInfo) {
+        teacher.value = t
+        teacherData.value = Repository.cachedTeacher(ctx, t.id)
+        recentTeachers.value = (listOf(t) + recentTeachers.value.filter { it.id != t.id }).take(8)
+        Repository.saveRecentTeachers(ctx, recentTeachers.value)
+        refreshTeacher()
+    }
+
+    fun refreshTeacher() {
+        val t = teacher.value ?: return
+        viewModelScope.launch {
+            teacherLoading.value = true
+            val r = Repository.loadTeacher(ctx, t.id)
+            if (teacher.value?.id == t.id) {
+                r.data?.let { teacherData.value = it }
+                teacherOffline.value = r.offline
+            }
+            teacherLoading.value = false
+        }
+    }
+
     fun loadGroups() = viewModelScope.launch {
         val list = Repository.loadGroups(ctx)
         if (list.isNotEmpty()) groups.value = list
@@ -122,7 +169,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private enum class Screen { MAIN, SETTINGS, GROUPS }
+private enum class Screen { MAIN, SETTINGS, GROUPS, TEACHER }
 
 var openSettingsOnStart = false
 
@@ -174,18 +221,175 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun App(vm: AppViewModel, s: AppSettings, c: Swatch) {
     var screen by remember { mutableStateOf(if (openSettingsOnStart) Screen.SETTINGS else Screen.MAIN) }
+    var tab by remember { mutableIntStateOf(0) }
     val needsGroup = s.groupId == null
+    val teachers by vm.teachers.collectAsStateWithLifecycle()
+    val byName = remember(teachers) { teachers.associateBy { it.name } }
+    val openTeacher: (TeacherInfo) -> Unit = { vm.openTeacher(it); screen = Screen.TEACHER }
+    LaunchedEffect(Unit) { vm.loadTeachers() }
     Box(Modifier.fillMaxSize().background(c.bg)) {
         when {
             needsGroup -> GroupPicker(vm, c, s, onboarding = true) {}
             screen == Screen.GROUPS -> GroupPicker(vm, c, s, onboarding = false) { screen = Screen.SETTINGS }
             screen == Screen.SETTINGS -> SettingsScreen(vm, s, c, onGroups = { screen = Screen.GROUPS }) { screen = Screen.MAIN }
-            else -> MainScreen(vm, s, c, openSettings = { screen = Screen.SETTINGS },
-                               openGroups = { screen = Screen.GROUPS })
+            screen == Screen.TEACHER -> TeacherScreen(vm, c, byName, openTeacher) { screen = Screen.MAIN }
+            else -> Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f)) {
+                    if (tab == 0) MainScreen(vm, s, c, byName, openTeacher, openSettings = { screen = Screen.SETTINGS },
+                                             openGroups = { screen = Screen.GROUPS })
+                    else TeachersScreen(vm, c, openTeacher)
+                }
+                TabBar(tab, c) { tab = it }
+            }
         }
     }
-    BackHandler(enabled = !needsGroup && screen != Screen.MAIN) {
-        screen = if (screen == Screen.GROUPS) Screen.SETTINGS else Screen.MAIN
+    BackHandler(enabled = !needsGroup && (screen != Screen.MAIN || tab != 0)) {
+        when (screen) {
+            Screen.GROUPS -> screen = Screen.SETTINGS
+            Screen.MAIN -> tab = 0
+            else -> screen = Screen.MAIN
+        }
+    }
+}
+
+/** Bottom tabs: the group schedule and the teacher search. */
+@Composable
+private fun TabBar(tab: Int, c: Swatch, onSelect: (Int) -> Unit) {
+    val colors = NavigationBarItemDefaults.colors(
+        selectedIconColor = c.accent, selectedTextColor = c.accent, indicatorColor = c.accent.copy(alpha = 0.14f),
+        unselectedIconColor = c.muted, unselectedTextColor = c.muted)
+    NavigationBar(containerColor = c.card) {
+        NavigationBarItem(tab == 0, { onSelect(0) }, icon = { Icon(Icons.Default.DateRange, null) },
+                          label = { Text("Пары") }, colors = colors)
+        NavigationBarItem(tab == 1, { onSelect(1) }, icon = { Icon(Icons.Default.Person, null) },
+                          label = { Text("Преподаватели") }, colors = colors)
+    }
+}
+
+/** Safe area for screens above the tab bar: the bar itself takes the bottom inset. */
+private val topInsets get() = WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+
+// ---------------------------------------------------------------- teachers
+
+@Composable
+private fun TeachersScreen(vm: AppViewModel, c: Swatch, openTeacher: (TeacherInfo) -> Unit) {
+    val teachers by vm.teachers.collectAsStateWithLifecycle()
+    val loading by vm.teachersLoading.collectAsStateWithLifecycle()
+    val recent by vm.recentTeachers.collectAsStateWithLifecycle()
+    var query by rememberSaveable { mutableStateOf("") }
+    val found = remember(teachers, query) { teachers.filter { it.matches(query) }.take(100) }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(topInsets))) {
+        Text("Преподаватели", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            placeholder = { Text("Фамилия преподавателя") }, singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, null, tint = c.muted) },
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.accent, unfocusedBorderColor = c.line,
+                focusedTextColor = c.ink, unfocusedTextColor = c.ink, cursorColor = c.accent))
+        if (teachers.isEmpty()) {
+            Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                   verticalArrangement = Arrangement.Center) {
+                if (loading) CircularProgressIndicator(color = c.accent)
+                else {
+                    Text("Не удалось загрузить список. Проверь интернет.", color = c.ink)
+                    Spacer(Modifier.height(12.dp))
+                    Button(onClick = { vm.loadTeachers(force = true) },
+                           colors = ButtonDefaults.buttonColors(containerColor = c.accent)) { Text("Повторить") }
+                }
+            }
+            return@Column
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (query.isBlank()) {
+                if (recent.isNotEmpty()) {
+                    item {
+                        Text("НЕДАВНИЕ", color = c.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                             modifier = Modifier.padding(bottom = 4.dp))
+                    }
+                    items(recent, key = { "r" + it.id }) { TeacherRow(it, c) { openTeacher(it) } }
+                }
+                item {
+                    Text("Начни вводить фамилию — покажу, где и когда у преподавателя пары. " +
+                         "Всего в расписании: ${teachers.size}.", color = c.muted, fontSize = 13.sp,
+                         modifier = Modifier.padding(top = 12.dp))
+                }
+            } else {
+                if (found.isEmpty()) item { Text("Никого не нашёл", color = c.muted) }
+                items(found, key = { it.id }) { TeacherRow(it, c) { openTeacher(it) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TeacherRow(t: TeacherInfo, c: Swatch, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(c.card).clickable(onClick = onClick)
+        .padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Text(t.name, color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        if (t.subjects.isNotEmpty()) Text(t.subjects.joinToString(" · "), color = c.muted, fontSize = 12.sp,
+                                          maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TeacherScreen(vm: AppViewModel, c: Swatch, byName: Map<String, TeacherInfo>,
+                          openTeacher: (TeacherInfo) -> Unit, close: () -> Unit) {
+    val teacher by vm.teacher.collectAsStateWithLifecycle()
+    val data by vm.teacherData.collectAsStateWithLifecycle()
+    val loading by vm.teacherLoading.collectAsStateWithLifecycle()
+    val offline by vm.teacherOffline.collectAsStateWithLifecycle()
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); now = Instant.now() } }
+    var selected by remember(teacher) { mutableStateOf(Schedule.today()) }
+    val all = remember(data) {
+        data?.timed(ScheduleFilter(0, showMilitary = true, includeCancelled = true)) ?: emptyList()
+    }
+
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pill("‹ Назад", c, close)
+            Text(teacher?.name.orEmpty(), color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp,
+                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
+            Pill("Сегодня", c) { selected = Schedule.today() }
+        }
+        PullToRefreshBox(isRefreshing = loading, onRefresh = { vm.refreshTeacher() }, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 8.dp, 16.dp, 32.dp),
+                       verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (data == null) {
+                    item { EmptyState(loading, c) { vm.refreshTeacher() } }
+                } else {
+                    item {
+                        NowCard(all.filter { !it.lesson.isCancelled }, now, c,
+                                emptyText = "В опубликованном расписании у преподавателя больше нет пар.")
+                    }
+                    item { WeekStrip(selected, { selected = it }, all, data?.meta?.upperMonday, c) }
+                    item {
+                        val d = Schedule.weekdayFull[selected.dayOfWeek.value - 1]
+                        Text("$d, ${Schedule.longDate(selected)}", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    }
+                    val day = all.filter { it.day == selected }
+                    if (day.isEmpty()) item { Text("Пар нет", color = c.muted) }
+                    itemsIndexed(day, key = { i, l -> "d$i|${l.id}" }) { _, l -> LessonRow(l, now, c, byName, openTeacher) }
+                    val exams = all.filter { it.lesson.isExam && it.end > now }
+                    if (exams.isNotEmpty()) {
+                        item { Text("Сессия", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                        itemsIndexed(exams, key = { i, l -> "e$i|${l.id}" }) { _, l -> ExamRow(l, c) }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        data?.meta?.updated?.takeIf { it.isNotEmpty() }?.let { Small("Обновлено: $it", c) }
+                        if (offline && data != null) Small("Нет сети, показана последняя копия", c)
+                        Small("Собрано из расписаний групп. Видно на 2–3 недели вперёд; " +
+                              "однофамильцы с одинаковыми инициалами могут слиться.", c)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -193,7 +397,8 @@ private fun App(vm: AppViewModel, s: AppSettings, c: Swatch) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, openSettings: () -> Unit, openGroups: () -> Unit) {
+private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, byName: Map<String, TeacherInfo>,
+                       openTeacher: (TeacherInfo) -> Unit, openSettings: () -> Unit, openGroups: () -> Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val loading by vm.loading.collectAsStateWithLifecycle()
     val offline by vm.offline.collectAsStateWithLifecycle()
@@ -207,7 +412,7 @@ private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, openSettings
         data?.timed(ScheduleFilter(s.subgroup, s.showMilitary, includeCancelled = true)) ?: emptyList()
     }
 
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(topInsets))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Pill("Сегодня", c) { selected = Schedule.today() }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -237,7 +442,7 @@ private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, openSettings
                     }
                     val day = all.filter { it.day == selected }
                     if (day.isEmpty()) item { Text("Пар нет", color = c.muted) }
-                    itemsIndexed(day, key = { i, l -> "d$i|${l.id}" }) { _, l -> LessonRow(l, now, c) }
+                    itemsIndexed(day, key = { i, l -> "d$i|${l.id}" }) { _, l -> LessonRow(l, now, c, byName, openTeacher) }
                     val exams = all.filter { it.lesson.isExam && it.end > now }
                     if (exams.isNotEmpty()) {
                         item { Text("Сессия", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
@@ -343,13 +548,14 @@ private fun Card(c: Swatch, modifier: Modifier = Modifier, content: @Composable 
 }
 
 @Composable
-private fun NowCard(lessons: List<TimedLesson>, now: Instant, c: Swatch) {
+private fun NowCard(lessons: List<TimedLesson>, now: Instant, c: Swatch,
+                    emptyText: String = "В расписании впереди пусто — каникулы или данные ещё не выложены.") {
     val st = NowState(lessons, now)
     val f = st.focus
     Card(c) {
         if (f == null) {
             Text("Пар больше нет", color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-            Text("В расписании впереди пусто — каникулы или данные ещё не выложены.", color = c.muted)
+            Text(emptyText, color = c.muted)
             return@Card
         }
         val l = f.lesson
@@ -365,7 +571,8 @@ private fun NowCard(lessons: List<TimedLesson>, now: Instant, c: Swatch) {
             Text("${l.t}–${f.endText}", color = c.muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(l.s, color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-        val sub = listOfNotNull(l.ty.ifEmpty { null }, if (l.n > 1) "×${l.n}" else null, l.te.ifEmpty { null },
+        val sub = listOfNotNull(l.ty.ifEmpty { null }, if (l.n > 1) "×${l.n}" else null, l.g.ifEmpty { null },
+                                l.te.ifEmpty { null },
                                 if (l.sg != 0) "${l.sg} подгр." else null).joinToString(" · ")
         if (sub.isNotEmpty()) Text(sub, color = c.muted, fontSize = 15.sp)
         if (l.note.isNotEmpty()) Text(l.note, color = c.exam, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
@@ -423,7 +630,8 @@ private fun WeekStrip(selected: LocalDate, onSelect: (LocalDate) -> Unit, lesson
 }
 
 @Composable
-private fun LessonRow(item: TimedLesson, now: Instant, c: Swatch) {
+private fun LessonRow(item: TimedLesson, now: Instant, c: Swatch, teachers: Map<String, TeacherInfo> = emptyMap(),
+                      onTeacher: (TeacherInfo) -> Unit = {}) {
     val l = item.lesson
     val strike = if (l.isCancelled) TextDecoration.LineThrough else null
     val dim = if (l.isCancelled) 0.55f else if (item.end < now) 0.6f else 1f
@@ -440,7 +648,14 @@ private fun LessonRow(item: TimedLesson, now: Instant, c: Swatch) {
                 if (l.sg != 0) Tag("${l.sg} подгр.", c.muted)
                 if (l.mil) Tag("военка", c.muted)
             }
-            if (l.te.isNotEmpty()) Text(l.te, color = c.muted, fontSize = 13.sp)
+            if (l.g.isNotEmpty()) Text(l.g, color = c.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            // Teachers with a schedule open it on tap.
+            TeacherInfo.split(l.te).forEach { name ->
+                val t = teachers[name]
+                if (t == null) Text(name, color = c.muted, fontSize = 13.sp)
+                else Text("$name ›", color = c.accent, fontSize = 13.sp,
+                          modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { onTeacher(t) })
+            }
             if (l.note.isNotEmpty()) Text(l.note, color = c.exam, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(l.r.ifEmpty { "—" }, color = if (l.isExam) c.exam else c.ink, fontSize = 20.sp,

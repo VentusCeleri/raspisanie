@@ -171,6 +171,52 @@ object Repository {
         }
     }
 
+    // ---- teachers (teachers.json + t/<id>.json, built by teachers.py from the group files)
+
+    private fun teachersFile(ctx: Context) = File(ctx.filesDir, "teachers.json")
+    private fun teacherFile(ctx: Context, id: String) = File(ctx.filesDir, "teacher-$id.json")
+
+    fun cachedTeachers(ctx: Context): List<TeacherInfo> =
+        runCatching { TeacherInfo.parseIndex(teachersFile(ctx).readText()) }.getOrDefault(emptyList())
+
+    suspend fun loadTeachers(ctx: Context): List<TeacherInfo> = withContext(Dispatchers.IO) {
+        try {
+            val text = get("teachers.json")
+            val list = TeacherInfo.parseIndex(text)
+            if (list.isNotEmpty()) teachersFile(ctx).writeText(text)
+            list
+        } catch (e: Exception) {
+            cachedTeachers(ctx)
+        }
+    }
+
+    fun cachedTeacher(ctx: Context, id: String): ScheduleData? =
+        runCatching { ScheduleData.parse(teacherFile(ctx, id).readText()) }.getOrNull()
+
+    suspend fun loadTeacher(ctx: Context, id: String): LoadResult = withContext(Dispatchers.IO) {
+        try {
+            val text = get("t/$id.json")
+            val data = ScheduleData.parse(text)
+            teacherFile(ctx, id).writeText(text)
+            LoadResult(data, offline = false)
+        } catch (e: Exception) {
+            LoadResult(cachedTeacher(ctx, id), offline = true)
+        }
+    }
+
+    /** Recently opened teachers, newest first: "id|name;…". */
+    fun recentTeachers(ctx: Context): List<TeacherInfo> =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("recentTeachers", null).orEmpty()
+            .split(";").mapNotNull { part ->
+                val id = part.substringBefore("|"); val name = part.substringAfter("|", "")
+                if (id.isEmpty() || name.isEmpty()) null else TeacherInfo(id, name, emptyList())
+            }
+
+    fun saveRecentTeachers(ctx: Context, list: List<TeacherInfo>) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("recentTeachers", list.joinToString(";") { "${it.id}|${it.name}" }).apply()
+    }
+
     private fun get(path: String): String {
         val url = URL(SITE + path + "?t=" + System.currentTimeMillis() / 60000)
         val c = url.openConnection() as HttpURLConnection
