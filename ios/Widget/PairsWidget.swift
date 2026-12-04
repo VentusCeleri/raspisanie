@@ -89,6 +89,28 @@ enum AppearanceOption: String, AppEnum {
     }
 }
 
+/// Lock screen (accessoryRectangular): where the text sits inside the widget frame.
+enum LockAlignOption: String, AppEnum {
+    case center, leading
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Выравнивание"
+    static var caseDisplayRepresentations: [LockAlignOption: DisplayRepresentation] = [
+        .center: "По центру",
+        .leading: "Слева",
+    ]
+}
+
+/// Lock screen (accessoryRectangular): how big the room number is.
+enum LockStyleOption: String, AppEnum {
+    case big, classic
+
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Вид на экране блокировки"
+    static var caseDisplayRepresentations: [LockStyleOption: DisplayRepresentation] = [
+        .big: "Крупная аудитория",
+        .classic: "Обычный текст",
+    ]
+}
+
 struct PairsConfigIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "Пары"
     static var description = IntentDescription("Текущая и следующая пара с аудиторией.")
@@ -104,6 +126,12 @@ struct PairsConfigIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "Оформление", default: .app)
     var appearance: AppearanceOption
+
+    @Parameter(title: "Экран блокировки: вид", default: .big)
+    var lockStyle: LockStyleOption
+
+    @Parameter(title: "Экран блокировки: выравнивание", default: .center)
+    var lockAlign: LockAlignOption
 }
 
 // MARK: - Timeline
@@ -116,9 +144,12 @@ struct PairsEntry: TimelineEntry {
     let offline: Bool
     let theme: ThemeID
     let appearance: AppearanceMode
+    var lockStyle: LockStyleOption = .big
+    var lockAlign: LockAlignOption = .center
 
     static func sample(_ date: Date = Date(), theme: ThemeID = .sand,
-                       appearance: AppearanceMode = .system) -> PairsEntry {
+                       appearance: AppearanceMode = .system,
+                       lockStyle: LockStyleOption = .big, lockAlign: LockAlignOption = .center) -> PairsEntry {
         let day = Schedule.iso(date)
         let raw = [
             Lesson(d: day, t: "10:15", s: "Исследование скважин и пластов", ty: "Лекция", r: "352", te: "Иванов И.И."),
@@ -128,7 +159,8 @@ struct PairsEntry: TimelineEntry {
         let data = ScheduleData(meta: .init(), lessons: raw)
         return PairsEntry(date: date,
                           lessons: data.timed(ScheduleFilter(subgroup: 1, showMilitary: false, includeCancelled: false)),
-                          hasData: true, needsGroup: false, offline: false, theme: theme, appearance: appearance)
+                          hasData: true, needsGroup: false, offline: false, theme: theme, appearance: appearance,
+                          lockStyle: lockStyle, lockAlign: lockAlign)
     }
 }
 
@@ -144,7 +176,8 @@ struct PairsProvider: AppIntentTimelineProvider {
                                        : await ScheduleSource.load(group: group)
         }
         guard result.data != nil else {
-            return .sample(theme: configuration.theme.resolve(s), appearance: configuration.appearance.resolve(s))
+            return .sample(theme: configuration.theme.resolve(s), appearance: configuration.appearance.resolve(s),
+                           lockStyle: configuration.lockStyle, lockAlign: configuration.lockAlign)
         }
         return entries(for: configuration, settings: s, group: group, result: result, now: Date()).first!
     }
@@ -179,7 +212,8 @@ struct PairsProvider: AppIntentTimelineProvider {
 
         return dates.sorted().prefix(60).map {
             PairsEntry(date: $0, lessons: lessons, hasData: result.data != nil, needsGroup: group == nil,
-                       offline: result.offline, theme: theme, appearance: appearance)
+                       offline: result.offline, theme: theme, appearance: appearance,
+                       lockStyle: config.lockStyle, lockAlign: config.lockAlign)
         }
     }
 }
@@ -275,26 +309,66 @@ struct PairsWidgetView: View {
     }
 
     private var rectangular: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        let center = entry.lockAlign == .center
+        let h: HorizontalAlignment = center ? .center : .leading
+        let frameAlign: Alignment = center ? .center : .leading
+        return Group {
             if let f = state.focus {
-                Text(state.current != nil ? "до \(f.endText) · ауд. \(f.lesson.r)" : "\(f.lesson.t) · ауд. \(f.lesson.r)")
-                    .font(.headline)
-                    .widgetAccentable()
-                Text("\(Schedule.shortName(f.lesson.s)) (\(Schedule.typeLabel(f.lesson.ty)))")
-                    .font(.caption)
-                    .lineLimit(1)
-                if state.current == nil {
-                    if f.day == Schedule.startOfDay(entry.date) {
-                        (Text("через ") + Text(f.start, style: .relative)).font(.caption)
-                    } else {
-                        Text(Schedule.relativeDay(f.start, now: entry.date)).font(.caption)
-                    }
-                }
+                if entry.lockStyle == .big { rectangularBig(f, h: h) } else { rectangularClassic(f, h: h) }
             } else {
                 Text("Пар больше нет").font(.headline)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(center ? .center : .leading)
+        // Весь прямоугольник, который даёт iOS: и по ширине, и по высоте.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: frameAlign)
+    }
+
+    /// Крупно: аудитория на всю высоту строки, рядом время; ниже предмет.
+    private func rectangularBig(_ f: TimedLesson, h: HorizontalAlignment) -> some View {
+        let when: String
+        if state.current != nil {
+            when = "до \(f.endText)"
+        } else if f.day == Schedule.startOfDay(entry.date) {
+            when = "в \(f.lesson.t)"
+        } else {
+            when = Schedule.relativeDay(f.start, now: entry.date).lowercased() + " \(f.lesson.t)"
+        }
+        return VStack(alignment: h, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(f.lesson.r.isEmpty ? "—" : f.lesson.r)
+                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                    .widgetAccentable()
+                Text(when)
+                    .font(.system(size: 16, weight: .semibold))
+                    .minimumScaleFactor(0.6)
+                    .lineLimit(1)
+            }
+            Text("\(Schedule.shortName(f.lesson.s)) (\(Schedule.typeLabel(f.lesson.ty)))")
+                .font(.system(size: 15, weight: .medium))
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+        }
+    }
+
+    private func rectangularClassic(_ f: TimedLesson, h: HorizontalAlignment) -> some View {
+        VStack(alignment: h, spacing: 1) {
+            Text(state.current != nil ? "до \(f.endText) · ауд. \(f.lesson.r)" : "\(f.lesson.t) · ауд. \(f.lesson.r)")
+                .font(.headline)
+                .widgetAccentable()
+            Text("\(Schedule.shortName(f.lesson.s)) (\(Schedule.typeLabel(f.lesson.ty)))")
+                .font(.caption)
+                .lineLimit(1)
+            if state.current == nil {
+                if f.day == Schedule.startOfDay(entry.date) {
+                    (Text("через ") + Text(f.start, style: .relative)).font(.caption)
+                } else {
+                    Text(Schedule.relativeDay(f.start, now: entry.date)).font(.caption)
+                }
+            }
+        }
     }
 
     // Home screen
