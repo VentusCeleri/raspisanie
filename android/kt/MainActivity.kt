@@ -269,10 +269,15 @@ private fun GroupTitle(vm: AppViewModel, s: AppSettings, c: Swatch, onAdd: () ->
                     if (total < -80) vm.cycle(1) else if (total > 80) vm.cycle(-1)
                 }) { _, dx -> total += dx }
             }
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text((s.groupCode ?: "Пары") + " ▾", color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+        // Код группы всегда в одну строку: если не влезает (крупный шрифт в системе, длинный код) — уменьшаем кегль.
+        val title = (s.groupCode ?: "Пары") + " ▾"
+        var titleSize by remember(title) { mutableStateOf(18f) }
+        Text(title, color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = titleSize.sp,
+             maxLines = 1, softWrap = false,
+             onTextLayout = { if (it.hasVisualOverflow && titleSize > 10f) titleSize -= 1f })
         if (groups.size > 1) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(top = 3.dp)) {
                 groups.forEach { g ->
@@ -311,7 +316,7 @@ private fun UpdateBanner(u: UpdateInfo, c: Swatch, onUpdate: () -> Unit) {
 
 @Composable
 private fun Pill(text: String, c: Swatch, onClick: () -> Unit) {
-    Text(text, color = c.accent, fontSize = 16.sp,
+    Text(text, color = c.accent, fontSize = 16.sp, maxLines = 1, softWrap = false,
          modifier = Modifier.clip(RoundedCornerShape(50)).background(c.card).clickable(onClick = onClick)
              .padding(horizontal = 16.dp, vertical = 8.dp))
 }
