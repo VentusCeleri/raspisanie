@@ -1,0 +1,28 @@
+name: RuStore upload
+
+# Запуск вручную: Actions → RuStore upload → Run workflow. Берёт pary.apk из корня main (последняя сборка).
+on:
+  workflow_dispatch:
+    inputs:
+      whats_new:
+        description: "Что нового (текст для RuStore)"
+        required: false
+        default: "Исправления и улучшения."
+      commit:
+        description: "Сразу отправить на модерацию"
+        type: boolean
+        default: true
+
+concurrency: { group: rustore, cancel-in-progress: false }
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload to RuStore
+        env:
+          RUSTORE_KEY_ID: ${{ secrets.RUSTORE_KEY_ID }}
+          RUSTORE_PRIVATE_KEY: ${{ secrets.RUSTORE_PRIVATE_KEY }}
+        run: |
+          python3 tools/rustore_upload.py pary.apk "${{ inputs.whats_new }}" ${{ inputs.commit && ' ' || '--no-commit' }}
