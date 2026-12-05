@@ -106,6 +106,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (!r.offline) {
                     lastFetch = System.currentTimeMillis()
                     WidgetUpdates.updateNow(ctx)
+                    Stats.pingIfNeeded(ctx, group)
                 }
             }
             loading.value = false

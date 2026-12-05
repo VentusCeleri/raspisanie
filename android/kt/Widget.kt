@@ -353,7 +353,11 @@ class BoundaryReceiver : BroadcastReceiver() {
 class RefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val group = Repository.settings(applicationContext).value.groupId
-        if (group != null) Repository.load(applicationContext, group)
+        val r = if (group != null) Repository.load(applicationContext, group) else null
+        // Widget-only users count as active; without a widget the hourly worker alone must not.
+        val widgets = android.appwidget.AppWidgetManager.getInstance(applicationContext).getAppWidgetIds(
+            android.content.ComponentName(applicationContext, PairsWidgetReceiver::class.java))
+        if (r?.offline == false && widgets.isNotEmpty()) Stats.pingIfNeeded(applicationContext, group)
         WidgetUpdates.redraw(applicationContext)
         return Result.success()
     }

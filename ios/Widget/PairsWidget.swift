@@ -188,6 +188,7 @@ struct PairsProvider: AppIntentTimelineProvider {
         let group = configuration.group?.id ?? s.groupId
         var result = LoadResult(data: nil, offline: false)
         if let group { result = await ScheduleSource.load(group: group) }
+        if !result.offline { Stats.pingIfNeeded(group: s.groupId ?? group) } // widget-only users count too
         let list = entries(for: configuration, settings: s, group: group, result: result, now: now)
         // Refetch data hourly (sooner when offline or no group yet); entries in between redraw at each class start/end.
         let reload = now.addingTimeInterval(result.offline || group == nil ? 15 * 60 : 60 * 60)

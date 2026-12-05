@@ -90,6 +90,7 @@ final class AppModel: ObservableObject {
         if !result.offline {
             lastFetch = Date()
             WidgetCenter.shared.reloadAllTimelines()
+            Stats.pingIfNeeded(group: group)
         }
     }
 
