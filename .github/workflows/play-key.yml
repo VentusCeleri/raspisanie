@@ -1,0 +1,33 @@
+name: Play signing key export (PEPK)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [play]
+    paths: [".github/workflows/play-key.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: Export encrypted key for Google Play
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KSPASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pary.p12"
+          curl -sSfL -o "$RUNNER_TEMP/pepk.jar" https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
+          java -jar "$RUNNER_TEMP/pepk.jar" --keystore="$RUNNER_TEMP/pary.p12" --alias=pary \
+            --keystore-pass="$KSPASS" --key-pass="$KSPASS" \
+            --output=pepk_out.zip --include-cert --rsa-aes-encryption \
+            --encryption-key-path=.github/pepk/play_encryption_public_key.pem
+          rm -f "$RUNNER_TEMP/pary.p12"
+          ls -la pepk_out.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: play-signing-key, path: pepk_out.zip, retention-days: 1 }

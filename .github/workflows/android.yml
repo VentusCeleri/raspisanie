@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.10.2" }
+        with: { gradle-version: "8.11.1" }
       - name: Keystore
         run: echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/pary.p12"
       - name: Build
@@ -27,9 +27,11 @@ jobs:
           KEYSTORE_PATH: ${{ runner.temp }}/pary.p12
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           VERSION_CODE: ${{ github.run_number }}
-        run: gradle -p android assembleRelease --no-daemon --stacktrace
+        run: gradle -p android assembleRelease bundleRelease --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         with: { name: pary-apk, path: android/build/outputs/apk/release/*.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: pary-aab, path: android/build/outputs/bundle/release/*.aab }
       - name: Publish pary.apk to site
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: "${{ github.token }}" }

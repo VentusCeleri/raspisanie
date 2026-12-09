@@ -1,16 +1,16 @@
 plugins {
-    id("com.android.application") version "8.7.3"
+    id("com.android.application") version "8.9.1"
     id("org.jetbrains.kotlin.android") version "2.0.21"
     id("org.jetbrains.kotlin.plugin.compose") version "2.0.21"
 }
 
 android {
     namespace = "ru.ventusceleri.pary"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "ru.ventusceleri.pary"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "2." + (System.getenv("VERSION_CODE") ?: "0")
     }
