@@ -23,9 +23,8 @@ jobs:
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/pary.p12"
           curl -sSfL -o "$RUNNER_TEMP/pepk.jar" https://www.gstatic.com/play-apps-publisher-rapid/signing-tool/prod/pepk.jar
-          java -jar "$RUNNER_TEMP/pepk.jar" --help 2>&1 | grep -i -E "pass" || true
           java -jar "$RUNNER_TEMP/pepk.jar" --keystore="$RUNNER_TEMP/pary.p12" --alias=pary \
-            --keystore-pass=env:KSPASS --key-pass=env:KSPASS \
+            --keystore-pass="$KSPASS" --key-pass="$KSPASS" \
             --output=pepk_out.zip --include-cert --rsa-aes-encryption \
             --encryption-key-path=.github/pepk/play_encryption_public_key.pem
           rm -f "$RUNNER_TEMP/pary.p12"
