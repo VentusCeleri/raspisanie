@@ -1,0 +1,18 @@
+name: YC auth test
+on: workflow_dispatch
+permissions: { id-token: write, contents: read }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          R=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://github.com/VentusCeleri")
+          JWT=$(echo "$R" | jq -r .value)
+          echo "jwt len ${#JWT}"
+          echo "$JWT" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq '{sub,aud,iss,repository,ref}' || true
+          curl -sS -w '\nHTTP %{http_code}\n' https://auth.yandex.cloud/oauth/token \
+            --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            --data-urlencode requested_token_type=urn:ietf:params:oauth:token-type:access_token \
+            --data-urlencode audience=aje7vqjgqjkg01et0mkj \
+            --data-urlencode subject_token_type=urn:ietf:params:oauth:token-type:id_token \
+            --data-urlencode "subject_token=$JWT" | sed -E 's/"access_token":"[^"]*"/"access_token":"***"/'
