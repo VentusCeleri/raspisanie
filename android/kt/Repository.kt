@@ -133,6 +133,7 @@ object Repository {
     }
 
     const val RUSTORE_PACKAGE = "ru.vk.store"
+    const val PLAY_PACKAGE = "com.android.vending"
     const val RUSTORE_PAGE = "https://www.rustore.ru/catalog/app/ru.ventusceleri.pary"
     const val APK_URL = SITE + "pary.apk"
 
@@ -149,6 +150,9 @@ object Repository {
 
     /** Checks pary-apk.json; returns info only if the site has a newer build than the installed one. */
     suspend fun checkUpdate(ctx: Context): UpdateInfo? = withContext(Dispatchers.IO) {
+        // Google Play updates the app itself (and its policy forbids self-updates); debug builds — screenshots.
+        if (installer(ctx) == PLAY_PACKAGE) return@withContext null
+        if (ctx.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) return@withContext null
         runCatching {
             val o = org.json.JSONObject(get("pary-apk.json"))
             val name = o.optString("version")
