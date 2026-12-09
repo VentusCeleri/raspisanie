@@ -3,7 +3,7 @@
 Entry points (one zip, three functions):
     index.ping    — HTTP: the app posts {"i": install id, "g": group id, "p": "ios"|"android", "v": version}
                     once a day. Stored as one row per (day, install) — repeats the same day are free.
-    index.report  — coverage summary: returned as text (default; Max's PC sends it to Telegram —
+    index.report  — coverage summary ({"mode": "daily"} -> daily +/- vs. the day before): returned as text (default; Max's PC sends it to Telegram —
                     api.telegram.org is unreachable from Yandex Cloud) or sent directly if TG_TOKEN is set.
     index.setup   — manual invoke once: creates the table.
 
@@ -27,7 +27,7 @@ import ydb.iam
 
 MSK = dt.timezone(dt.timedelta(hours=3))
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
-_PLATFORMS = {"ios", "android"}
+_PLATFORMS = {"ios", "android", "web"}   # web: сайт/PWA (sendBeacon, ключ в теле), с 09.12.2026
 _pool = None
 
 
@@ -81,8 +81,6 @@ def _parse(event) -> dict | None:
     if (event.get("httpMethod") or "").upper() != "POST":
         return None
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
-    if headers.get("x-pary-key") != os.environ.get("PING_KEY"):
-        return None
     raw = event.get("body") or ""
     if event.get("isBase64Encoded"):
         raw = base64.b64decode(raw).decode("utf-8", "replace")
@@ -90,6 +88,8 @@ def _parse(event) -> dict | None:
         return None
     try:
         b = json.loads(raw)
+        if (headers.get("x-pary-key") or b.get("k")) != os.environ.get("PING_KEY"):   # сайт шлёт ключ в теле
+            return None
         install, group, platform, version = str(b["i"]), int(b["g"]), str(b["p"]).lower(), str(b.get("v", ""))
     except (ValueError, KeyError, TypeError):
         return None
@@ -164,7 +164,7 @@ def build_report() -> str:
         "",
         f"Активные: вчера <b>{dau}</b> · 7 дней <b>{wau}</b> · 30 дней <b>{mau}</b>",
         f"Всего установок: <b>{total}</b> (новых за неделю +{new})",
-        f"iOS {pct(platforms['ios'], wau)} · Android {pct(platforms['android'], wau)}",
+        f"iOS {pct(platforms['ios'], wau)} · Android {pct(platforms['android'], wau)} · Сайт {pct(platforms['web'], wau)}",
         f"Охват групп за 7 дней: <b>{len(by_group)}</b> из {len(groups)} ({pct(len(by_group), len(groups))})",
     ]
     if by_faculty:
@@ -175,6 +175,64 @@ def build_report() -> str:
         lines += ["", "<b>Топ групп за 7 дней:</b>"]
         top = [f"{e((groups.get(g) or {}).get('code') or str(g))} — {n}" for g, n in by_group.most_common(15)]
         lines.append(", ".join(top))
+    return "\n".join(lines)[:4000]
+
+
+def build_daily() -> str:
+    """Daily delta (Max, 09.12.2026: "сколько прибавилось, сколько убавилось").
+    Window "за 7 дней" ends yesterday; vs. the same window a day earlier:
+    + = active yesterday and not in the 7 days before (new installs or returned),
+    - = last seen exactly 8 days ago (fell out of the window). WAU change = (+) - (-)."""
+    y = _today() - dt.timedelta(days=1)
+    rows = _rows("""DECLARE $a AS Date; DECLARE $b AS Date;
+                    SELECT day, install, grp, platform FROM pings WHERE day >= $a AND day <= $b;""",
+                 {"$a": (y - dt.timedelta(days=7), ydb.PrimitiveType.Date), "$b": (y, ydb.PrimitiveType.Date)})
+    by_day = defaultdict(set)
+    grp_of, plat_of = {}, {}
+    for r in sorted(rows, key=lambda r: r.day):
+        d = r.day if isinstance(r.day, dt.date) else dt.date(1970, 1, 1) + dt.timedelta(days=int(r.day))
+        by_day[d].add(r.install)
+        grp_of[(d, r.install)] = r.grp
+        plat_of[r.install] = r.platform
+    days = lambda a, b: set().union(*(by_day[y - dt.timedelta(days=k)] for k in range(a, b + 1)))
+    w1, w0 = days(0, 6), days(1, 7)                         # window ending yesterday / the day before
+    plus, minus = by_day[y] - days(1, 7), by_day[y - dt.timedelta(days=7)] - w1
+    new = {r.install for r in _rows("""DECLARE $d AS Date;
+                    SELECT install FROM (SELECT install, MIN(day) AS first FROM pings GROUP BY install)
+                    WHERE first >= $d;""", {"$d": (y, ydb.PrimitiveType.Date)})} & by_day[y]
+    total = _distinct_since(dt.date(2000, 1, 1))
+    groups = _groups_index()
+
+    def grps(ks):                                           # group of each install = its latest ping in the window
+        last = {}
+        for k in sorted(ks, reverse=True):
+            d = y - dt.timedelta(days=k)
+            for i in by_day[d]:
+                last[i] = grp_of[(d, i)]
+        return set(last.values())
+    g1, g0 = grps(range(0, 7)), grps(range(1, 8))
+    code = lambda g: html.escape((groups.get(g) or {}).get("code") or str(g))
+    sign = lambda n: f"+{n}" if n > 0 else ("±0" if n == 0 else f"−{-n}")
+    dau1, dau0 = len(by_day[y]), len(by_day[y - dt.timedelta(days=1)])
+    np_ = Counter(plat_of.get(i) for i in new)
+    pw = Counter(plat_of.get(i) for i in w1)
+    wd = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"][y.weekday()]
+    lines = [
+        f"📈 <b>Пары — за {y:%d.%m} ({wd})</b>",
+        "",
+        f"Открывали вчера: <b>{dau1}</b> ({sign(dau1 - dau0)} к позавчера)",
+        f"Активные за 7 дней: <b>{len(w1)}</b> ({sign(len(w1) - len(w0))})",
+        f"  ▲ прибавилось <b>{len(plus)}</b>: новых {len(new)}, вернулись {len(plus) - len(new)}",
+        f"  ▼ убавилось <b>{len(minus)}</b>: не заходили 7 дней",
+        f"Всего установок: <b>{total}</b> (+{len(new)})"
+        + (f" · новые: iOS {np_['ios']}, Android {np_['android']}, сайт {np_['web']}" if new else ""),
+        f"Платформы за 7 дней: iOS {pw['ios']} · Android {pw['android']} · сайт {pw['web']}",
+        f"Группы за 7 дней: <b>{len(g1)}</b> из {len(groups)} ({sign(len(g1) - len(g0))})",
+    ]
+    if g1 - g0:
+        lines.append("  ▲ " + ", ".join(sorted(code(g) for g in g1 - g0))[:600])
+    if g0 - g1:
+        lines.append("  ▼ " + ", ".join(sorted(code(g) for g in g0 - g1))[:600])
     return "\n".join(lines)[:4000]
 
 
@@ -193,7 +251,8 @@ def _telegram(text: str) -> None:
 def report(event, context):
     """Without TG_TOKEN the summary is returned as {"text": ...}: Telegram is not reachable from
     Yandex Cloud, so Max's PC invokes this weekly and sends the text through the edu bot."""
-    text = build_report()
+    mode = (event or {}).get("mode") or ((event or {}).get("queryStringParameters") or {}).get("mode")
+    text = build_daily() if mode == "daily" else build_report()
     if not os.environ.get("TG_TOKEN"):
         return _resp(200, {"text": text})
     _telegram(text)
