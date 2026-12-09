@@ -256,6 +256,15 @@ function load(){
   }).catch(() => { if (!ALL.length) document.getElementById("list").innerHTML = '<div class="empty"><b>Нет связи</b>Откройте один раз с интернетом</div>'; });
 }
 refresh(); load();
+// Анонимный учёт охвата (09.12.2026): раз в день случайный id браузера → та же функция, что у приложений.
+// Ничего личного: UUID создаётся здесь и живёт только в этом браузере. sendBeacon — без CORS и без ожидания ответа.
+(function ping(){ try {
+  const day = iso(new Date()); if (store("pd") === day || !navigator.sendBeacon) return;
+  let id = store("pid"); if (!id) { id = (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16))); store("pid", id); }
+  const app = !!window.ParyApp, pwa = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const body = JSON.stringify({i: id, g: 9209, p: app ? "android" : "web", v: app ? "1.x-webview" : (pwa ? "pwa" : "web"), k: "pary-stats-v1"});
+  if (navigator.sendBeacon("https://functions.yandexcloud.net/d4efmrvvs6u24bcjqnhn", new Blob([body], {type: "text/plain"}))) store("pd", day);
+} catch(e) {} })();
 setInterval(render, 30000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden){ load(); const t = new Date(); if (iso(t)!==iso(now)){ sel = new Date(t.getFullYear(),t.getMonth(),t.getDate()); viewMon = monday(sel);} render(); } });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
