@@ -1,0 +1,76 @@
+name: Google Play upload
+
+# Запуск вручную: Actions → Google Play upload → Run workflow.
+# Берёт AAB из последней успешной сборки «Android APK» на main и выкладывает в Google Play.
+# Вход в Google — без ключей: Workload Identity Federation (проект pary-play-ci-2683020189,
+# служебный аккаунт play-ci, доступ только у этого репозитория).
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: "Дорожка: internal (внутр. тест) или production"
+        type: choice
+        options: [internal, production]
+        default: internal
+      whats_new:
+        description: "Что нового (ru-RU, до 500 знаков)"
+        required: false
+        default: "Исправления и улучшения."
+      run_id:
+        description: "ID сборки Android APK (пусто — последняя успешная на main)"
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+  id-token: write
+
+concurrency: { group: play, cancel-in-progress: false }
+
+env:
+  PACKAGE: ru.ventusceleri.pary
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download AAB
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          RUN="${{ inputs.run_id }}"
+          if [ -z "$RUN" ]; then
+            RUN=$(gh run list -R "${{ github.repository }}" -w android.yml -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')
+          fi
+          echo "Android run: $RUN"
+          gh run download "$RUN" -R "${{ github.repository }}" -n pary-aab -D aab
+          ls -l aab
+          echo "AAB=$(ls aab/*.aab | head -1)" >> "$GITHUB_ENV"
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/539265876222/locations/global/workloadIdentityPools/github/providers/raspisanie
+          service_account: play-ci@pary-play-ci-2683020189.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Upload to Google Play
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+          TRACK: ${{ inputs.track }}
+          NOTES: ${{ inputs.whats_new }}
+        run: |
+          set -euo pipefail
+          API=https://androidpublisher.googleapis.com/androidpublisher/v3/applications/$PACKAGE
+          H="Authorization: Bearer $TOKEN"
+          EDIT=$(curl -sf -X POST -H "$H" "$API/edits" | jq -r .id)
+          echo "edit: $EDIT"
+          CODE=$(curl -sf -X POST -H "$H" -H "Content-Type: application/octet-stream" \
+            --data-binary @"$AAB" \
+            "https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/$PACKAGE/edits/$EDIT/bundles?uploadType=media" | jq -r .versionCode)
+          echo "uploaded versionCode: $CODE"
+          jq -n --arg t "$TRACK" --arg c "$CODE" --arg n "$NOTES" \
+            '{track:$t, releases:[{name:("2."+$c), versionCodes:[$c], status:"completed", releaseNotes:[{language:"ru-RU", text:$n}]}]}' > track.json
+          curl -sf -X PUT -H "$H" -H "Content-Type: application/json" --data @track.json "$API/edits/$EDIT/tracks/$TRACK" | jq -c .
+          curl -sS -X POST -H "$H" "$API/edits/$EDIT:commit" | tee commit.json | jq -c .
+          jq -e .id commit.json >/dev/null
+          echo "### Google Play: 2.$CODE → $TRACK" >> "$GITHUB_STEP_SUMMARY"
