@@ -8,6 +8,7 @@ on:
 permissions:
   contents: write
   pages: write
+  id-token: write
 
 concurrency: { group: android, cancel-in-progress: true }
 
@@ -32,6 +33,28 @@ jobs:
         with: { name: pary-apk, path: android/build/outputs/apk/release/*.apk }
       - uses: actions/upload-artifact@v4
         with: { name: pary-aab, path: android/build/outputs/bundle/release/*.aab }
+      - name: Publish pary.apk to Yandex Object Storage
+        if: github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          # Keyless: GitHub OIDC -> Yandex Cloud workload identity (service account pary-sync-sa, storage.uploader)
+          JWT=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://github.com/VentusCeleri" | jq -r .value)
+          IAM=$(curl -sf https://auth.yandex.cloud/oauth/token \
+                --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+                --data-urlencode requested_token_type=urn:ietf:params:oauth:token-type:access_token \
+                --data-urlencode audience=aje7vqjgqjkg01et0mkj \
+                --data-urlencode subject_token_type=urn:ietf:params:oauth:token-type:id_token \
+                --data-urlencode "subject_token=$JWT" | jq -r .access_token)
+          echo "::add-mask::$IAM"
+          cp android/build/outputs/apk/release/*-release.apk "$RUNNER_TEMP/pary.apk"
+          echo "{\"version\": \"2.${{ github.run_number }}\", \"code\": ${{ github.run_number }}, \"built\": \"$(date -u +%Y-%m-%dT%H:%MZ)\"}" > "$RUNNER_TEMP/pary-apk.json"
+          B=https://storage.yandexcloud.net/pary-rgu
+          curl -sf -X PUT -H "X-YaCloud-SubjectToken: $IAM" -H "Content-Type: application/vnd.android.package-archive" \
+               -H "Cache-Control: no-cache" --data-binary @"$RUNNER_TEMP/pary.apk" "$B/pary.apk"
+          curl -sf -X PUT -H "X-YaCloud-SubjectToken: $IAM" -H "Content-Type: application/json; charset=utf-8" \
+               -H "Cache-Control: no-cache" --data-binary @"$RUNNER_TEMP/pary-apk.json" "$B/pary-apk.json"
+          curl -sf "$B/pary-apk.json"
       - name: Publish pary.apk to site
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: "${{ github.token }}" }

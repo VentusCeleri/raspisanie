@@ -43,7 +43,7 @@ const cachePath = fm.joinPath(fm.documentsDirectory(), "raspisanie-data.json");
 
 async function loadData() {
   try {
-    const r = new Request(SITE + "data.json?t=" + Date.now());
+    const r = new Request("https://storage.yandexcloud.net/pary-rgu/data.json?t=" + Date.now());
     r.timeoutInterval = 8;
     const j = await r.loadJSON();
     if (j && Array.isArray(j.lessons)) {

@@ -64,6 +64,9 @@ data class UpdateInfo(val versionName: String, val versionCode: Long)
 /** Settings (SharedPreferences) and schedule files (site + on-disk cache). Shared by app, widget and worker. */
 object Repository {
     const val SITE = "https://ventusceleri.github.io/raspisanie/"
+    /** Data mirrors in order: Yandex Object Storage (Russia) first, GitHub Pages as a fallback. */
+    const val MIRROR = "https://storage.yandexcloud.net/pary-rgu/"
+    val DATA_BASES = listOf(MIRROR, SITE)
     const val SHARE_URL = SITE + "app.html"
     const val SHARE_MESSAGE = "Пары РГУ — расписание Губкина в телефоне"
     val legacyGroup = GroupInfo(9209, "РН-23-04", "")
@@ -134,7 +137,7 @@ object Repository {
     const val RUSTORE_PACKAGE = "ru.vk.store"
     const val PLAY_PACKAGE = "com.android.vending"
     const val RUSTORE_PAGE = "https://www.rustore.ru/catalog/app/ru.ventusceleri.pary"
-    const val APK_URL = SITE + "pary.apk"
+    const val APK_URL = MIRROR + "pary.apk"
 
     fun installedVersionCode(ctx: Context): Long = runCatching {
         val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
@@ -221,7 +224,19 @@ object Repository {
     }
 
     private fun get(path: String): String {
-        val url = URL(SITE + path + "?t=" + System.currentTimeMillis() / 60000)
+        var last: Exception = IllegalStateException("no mirrors")
+        for (base in DATA_BASES) {
+            try {
+                return get(base, path)
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last
+    }
+
+    private fun get(base: String, path: String): String {
+        val url = URL(base + path + "?t=" + System.currentTimeMillis() / 60000)
         val c = url.openConnection() as HttpURLConnection
         c.connectTimeout = 10_000
         c.readTimeout = 15_000

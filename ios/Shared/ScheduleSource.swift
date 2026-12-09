@@ -10,6 +10,8 @@ struct LoadResult {
 /// The app and the widget each keep their own copies.
 enum ScheduleSource {
     static let site = URL(string: "https://ventusceleri.github.io/raspisanie/")!
+    /// Data mirrors in order: Yandex Object Storage (Russia) first, GitHub Pages as a fallback.
+    static let dataBases = [URL(string: "https://storage.yandexcloud.net/pary-rgu/")!, site]
     /// Landing page that picks App Store / APK by platform — what we share.
     static let shareURL = URL(string: "https://ventusceleri.github.io/raspisanie/app.html")!
     static let shareMessage = "Пары РГУ — расписание Губкина в телефоне"
@@ -78,9 +80,21 @@ enum ScheduleSource {
     // MARK: network
 
     static func get(_ path: String) async throws -> Data {
-        var comps = URLComponents(url: site.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        var lastError: Error = URLError(.badServerResponse)
+        for base in dataBases {
+            do {
+                return try await get(path, from: base)
+            } catch {
+                lastError = error
+            }
+        }
+        throw lastError
+    }
+
+    private static func get(_ path: String, from base: URL) async throws -> Data {
+        var comps = URLComponents(url: base.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         comps.queryItems = [URLQueryItem(name: "t", value: String(Int(Date().timeIntervalSince1970) / 60))]
-        let request = URLRequest(url: comps.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 12)
+        let request = URLRequest(url: comps.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         let (raw, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw URLError(.badServerResponse)
