@@ -13,7 +13,6 @@ enum ScheduleSource {
     /// Landing page that picks App Store / APK by platform — what we share.
     static let shareURL = URL(string: "https://ventusceleri.github.io/raspisanie/app.html")!
     static let shareMessage = "Пары РГУ — расписание Губкина в телефоне"
-    static let authorChannel = URL(string: "https://t.me/neuro_s_nulya")!
 
     static var dir: URL {
         let fm = FileManager.default

@@ -750,16 +750,11 @@ private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups
                          color = c.ink, fontSize = 14.sp)
                 }
             }
-            item { Header("Автор", c) }
+            item { Header("Поделиться", c) }
             item {
                 Card(c) {
                     Text("Поделиться приложением", color = c.accent, fontSize = 16.sp,
                          modifier = Modifier.fillMaxWidth().clickable { shareApp(ctx) }.padding(vertical = 6.dp))
-                    HorizontalDivider(color = c.line)
-                    Text("Канал автора — Нейросети с нуля", color = c.accent, fontSize = 16.sp,
-                         modifier = Modifier.fillMaxWidth().clickable {
-                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Repository.AUTHOR_CHANNEL)))
-                         }.padding(vertical = 6.dp))
                 }
             }
             item { Header("О приложении", c) }

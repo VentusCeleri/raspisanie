@@ -71,13 +71,10 @@ struct SettingsView: View {
                 }
                 .listRowBackground(c.card)
 
-                Section("Автор") {
+                Section("Поделиться") {
                     ShareLink(item: ScheduleSource.shareURL, subject: Text("Пары РГУ"),
                               message: Text(ScheduleSource.shareMessage)) {
                         Label("Поделиться приложением", systemImage: "square.and.arrow.up")
-                    }
-                    Link(destination: ScheduleSource.authorChannel) {
-                        Label("Канал автора — Нейросети с нуля", systemImage: "paperplane")
                     }
                 }
                 .listRowBackground(c.card)
