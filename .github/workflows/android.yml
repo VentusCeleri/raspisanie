@@ -38,9 +38,9 @@ jobs:
         run: |
           set -euo pipefail
           # Keyless: GitHub OIDC -> Yandex Cloud workload identity (service account pary-sync-sa, storage.uploader)
-          JWT=$(curl -sf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          JWT=$(curl -sS --fail-with-body -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
                 "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://github.com/VentusCeleri" | jq -r .value)
-          IAM=$(curl -sf https://auth.yandex.cloud/oauth/token \
+          IAM=$(curl -sS --fail-with-body https://auth.yandex.cloud/oauth/token \
                 --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
                 --data-urlencode requested_token_type=urn:ietf:params:oauth:token-type:access_token \
                 --data-urlencode audience=aje7vqjgqjkg01et0mkj \
@@ -50,11 +50,11 @@ jobs:
           cp android/build/outputs/apk/release/*-release.apk "$RUNNER_TEMP/pary.apk"
           echo "{\"version\": \"2.${{ github.run_number }}\", \"code\": ${{ github.run_number }}, \"built\": \"$(date -u +%Y-%m-%dT%H:%MZ)\"}" > "$RUNNER_TEMP/pary-apk.json"
           B=https://storage.yandexcloud.net/pary-rgu
-          curl -sf -X PUT -H "X-YaCloud-SubjectToken: $IAM" -H "Content-Type: application/vnd.android.package-archive" \
+          curl -sS --fail-with-body -X PUT -H "X-YaCloud-SubjectToken: $IAM" -H "Content-Type: application/vnd.android.package-archive" \
                -H "Cache-Control: no-cache" --data-binary @"$RUNNER_TEMP/pary.apk" "$B/pary.apk"
-          curl -sf -X PUT -H "X-YaCloud-SubjectToken: $IAM" -H "Content-Type: application/json; charset=utf-8" \
+          curl -sS --fail-with-body -X PUT -H "X-YaCloud-SubjectToken: $IAM" -H "Content-Type: application/json; charset=utf-8" \
                -H "Cache-Control: no-cache" --data-binary @"$RUNNER_TEMP/pary-apk.json" "$B/pary-apk.json"
-          curl -sf "$B/pary-apk.json"
+          curl -sS --fail-with-body "$B/pary-apk.json"
       - name: Publish pary.apk to site
         if: github.ref == 'refs/heads/main'
         env: { GH_TOKEN: "${{ github.token }}" }
