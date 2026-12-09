@@ -1,4 +1,4 @@
-const C='pary-11ce0715', F=['./','index.html','data.json','manifest.webmanifest','icon-180.png','icon-512.png'];
+const C='pary-b261a8d0', F=['./','index.html','data.json','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(F)))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!=='GET'||/[.]apk([?]|$)/.test(e.request.url))return;
