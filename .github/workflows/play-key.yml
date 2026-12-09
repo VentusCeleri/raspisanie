@@ -2,6 +2,9 @@ name: Play signing key export (PEPK)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [play]
+    paths: [".github/workflows/play-key.yml"]
 
 permissions:
   contents: read
