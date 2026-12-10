@@ -174,16 +174,24 @@ struct NowCard: View {
                 header(state, f)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(f.lesson.isExam ? c.exam : c.accent)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(f.lesson.r.isEmpty ? "—" : f.lesson.r)
-                        .font(.system(size: 44, weight: .heavy, design: .rounded))
-                        .foregroundStyle(f.lesson.isExam ? c.exam : c.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                    Spacer()
-                    Text("\(f.lesson.t)–\(f.endText)")
-                        .font(.headline.monospacedDigit())
-                        .foregroundStyle(c.muted)
+                let room = Text(f.lesson.r.isEmpty ? "—" : f.lesson.r)
+                    .font(.system(size: 44, weight: .heavy, design: .rounded))
+                    .foregroundStyle(f.lesson.isExam ? c.exam : c.ink)
+                let time = Text("\(f.lesson.t)–\(f.endText)")
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(c.muted)
+                // Room and time side by side; with very large text the time drops under the room
+                // instead of breaking after the dash.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        room.lineLimit(1).fixedSize()
+                        Spacer()
+                        time.lineLimit(1).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        room.lineLimit(1).minimumScaleFactor(0.5)
+                        time.lineLimit(1).minimumScaleFactor(0.6)
+                    }
                 }
                 Text(f.lesson.s)
                     .font(.headline)
@@ -324,45 +332,78 @@ struct LessonRow: View {
     let c: Swatch
     @EnvironmentObject private var teachers: TeachersModel
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var timeWidth: CGFloat = 48
+
     var body: some View {
         let l = item.lesson
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(l.t).font(.subheadline.weight(.bold).monospacedDigit())
-                Text(item.endText).font(.caption.monospacedDigit()).foregroundStyle(c.muted)
-            }
-            .frame(width: 48, alignment: .leading)
-            .foregroundStyle(c.ink)
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(l.s)
-                    .font(.body.weight(.semibold))
+        Group {
+            if typeSize >= .xxxLarge {
+                // Very large text: time and room on their own line, the subject gets the full width.
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("\(l.t)–\(item.endText)").font(.subheadline.weight(.bold).monospacedDigit())
+                            .foregroundStyle(c.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.5)
+                        Spacer(minLength: 8)
+                        room(l)
+                    }
+                    details(l)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.t).font(.subheadline.weight(.bold).monospacedDigit())
+                        Text(item.endText).font(.caption.monospacedDigit()).foregroundStyle(c.muted)
+                    }
+                    .lineLimit(1)
+                    .fixedSize()
+                    .frame(minWidth: timeWidth, alignment: .leading)
                     .foregroundStyle(c.ink)
-                    .strikethrough(l.isCancelled)
-                HStack(spacing: 6) {
-                    if !l.ty.isEmpty { Tag(text: l.ty, color: l.isExam ? c.exam : c.accent) }
-                    if l.sg != 0 { Tag(text: "\(l.sg) подгр.", color: c.muted) }
-                    if l.mil { Tag(text: "военка", color: c.muted) }
-                }
-                if !l.g.isEmpty {
-                    Text(l.g).font(.footnote.weight(.semibold)).foregroundStyle(c.ink)
-                }
-                if !l.te.isEmpty {
-                    teacherLine(l.te)
-                }
-                if !l.note.isEmpty {
-                    Text(l.note).font(.footnote.weight(.semibold)).foregroundStyle(c.exam)
+
+                    details(l)
+                    Spacer(minLength: 4)
+                    room(l)
                 }
             }
-            Spacer(minLength: 4)
-            Text(l.r.isEmpty ? "—" : l.r)
-                .font(.title3.weight(.heavy).monospacedDigit())
-                .foregroundStyle(l.isExam ? c.exam : c.ink)
-                .strikethrough(l.isCancelled)
         }
         .padding(14)
         .background(c.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .opacity(l.isCancelled ? 0.55 : (item.end < Date() ? 0.6 : 1))
+    }
+
+    private func room(_ l: Lesson) -> some View {
+        Text(l.r.isEmpty ? "—" : l.r)
+            .font(.title3.weight(.heavy).monospacedDigit())
+            .foregroundStyle(l.isExam ? c.exam : c.ink)
+            .strikethrough(l.isCancelled)
+            .lineLimit(1)
+            .fixedSize()
+    }
+
+    private func details(_ l: Lesson) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(l.s)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(c.ink)
+                .strikethrough(l.isCancelled)
+            HStack(spacing: 6) {
+                if !l.ty.isEmpty { Tag(text: l.ty, color: l.isExam ? c.exam : c.accent) }
+                if l.sg != 0 { Tag(text: "\(l.sg) подгр.", color: c.muted) }
+                if l.mil { Tag(text: "военка", color: c.muted) }
+            }
+            if !l.g.isEmpty {
+                Text(l.g).font(.footnote.weight(.semibold)).foregroundStyle(c.ink)
+            }
+            if !l.te.isEmpty {
+                teacherLine(l.te)
+            }
+            if !l.note.isEmpty {
+                Text(l.note).font(.footnote.weight(.semibold)).foregroundStyle(c.exam)
+            }
+        }
     }
 
     /// Teacher names; the ones with a schedule open it (Teachers tab data).
