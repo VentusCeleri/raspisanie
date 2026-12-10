@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var selectedDay = Schedule.startOfDay(Date())
     @State private var showSettings = false
     @State private var showAddGroup = false
+    @State private var showWhatsNew = false
 
     private var c: Swatch { model.palette.colors(scheme) }
     private var needsGroup: Bool { model.settings.groupId == nil }
@@ -66,6 +67,10 @@ struct ContentView: View {
         .onAppear {
             // Used by the screenshot workflow: `-openSettings` opens the settings sheet on launch.
             if ProcessInfo.processInfo.arguments.contains("-openSettings") { showSettings = true }
+            else if WhatsNew.shouldShow(hasGroup: !needsGroup) { showWhatsNew = true }
+        }
+        .sheet(isPresented: $showWhatsNew) {
+            WhatsNewView().environmentObject(model)
         }
         .sheet(isPresented: .constant(needsGroup)) {
             GroupPickerView(isOnboarding: true)
