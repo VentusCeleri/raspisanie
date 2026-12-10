@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -228,6 +229,8 @@ private fun App(vm: AppViewModel, s: AppSettings, c: Swatch) {
     val byName = remember(teachers) { teachers.associateBy { it.name } }
     val openTeacher: (TeacherInfo) -> Unit = { vm.openTeacher(it); screen = Screen.TEACHER }
     LaunchedEffect(Unit) { vm.loadTeachers() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var showWhatsNew by remember { mutableStateOf(WhatsNew.shouldShow(ctx, hasGroup = !needsGroup)) }
     Box(Modifier.fillMaxSize().background(c.bg)) {
         when {
             needsGroup -> GroupPicker(vm, c, s, onboarding = true) {}
@@ -245,6 +248,7 @@ private fun App(vm: AppViewModel, s: AppSettings, c: Swatch) {
                 TabBar(tab, c) { tab = it }
             }
         }
+        if (showWhatsNew && !needsGroup) WhatsNewScreen(c) { WhatsNew.markSeen(ctx); showWhatsNew = false }
     }
     BackHandler(enabled = !needsGroup && (screen != Screen.MAIN || tab != 0)) {
         when (screen) {
@@ -253,6 +257,8 @@ private fun App(vm: AppViewModel, s: AppSettings, c: Swatch) {
             else -> screen = Screen.MAIN
         }
     }
+    // Declared last so it wins while the "what's new" screen is open.
+    BackHandler(enabled = showWhatsNew && !needsGroup) { WhatsNew.markSeen(ctx); showWhatsNew = false }
 }
 
 /** Bottom tabs: the group schedule and the teacher search. */
@@ -685,6 +691,65 @@ private fun ExamRow(e: TimedLesson, c: Swatch) {
             Text(e.lesson.t, color = c.muted)
             Text(e.lesson.r, color = c.ink, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+// ---------------------------------------------------------------- what's new
+
+/** "Что нового": shown once after an update that brings `ID`; fresh installs skip it. */
+object WhatsNew {
+    private const val ID = "2026-12-subjects"
+    private const val PREFS = "whatsnew"
+
+    data class Item(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val text: String)
+
+    val items = listOf(
+        Item(Icons.Default.Settings, "Скрытие предметов",
+             "Настройки → «Предметы»: выключи сданные предметы, факультативы или «не свой» язык — они пропадут из расписания, сессии и виджета."),
+        Item(Icons.Default.DateRange, "Сессия у всех групп",
+             "Экзамены и зачёты теперь подгружаются для всех групп, а не только для части."),
+        Item(Icons.Default.Refresh, "Быстрее загрузка",
+             "Расписание загружается с сервера в России — быстрее и надёжнее."),
+    )
+
+    fun shouldShow(ctx: android.content.Context, hasGroup: Boolean): Boolean {
+        val p = ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        if (p.getString("seen", null) == ID) return false
+        if (!hasGroup) { markSeen(ctx); return false }
+        return true
+    }
+
+    fun markSeen(ctx: android.content.Context) {
+        ctx.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString("seen", ID).apply()
+    }
+}
+
+@Composable
+private fun WhatsNewScreen(c: Swatch, close: () -> Unit) {
+    // The clickable without indication swallows taps so they don't reach the schedule underneath.
+    Column(Modifier.fillMaxSize().background(c.bg)
+               .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                          indication = null) {}
+               .windowInsetsPadding(WindowInsets.safeDrawing)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 28.dp),
+                   verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            item {
+                Text("Что нового", color = c.ink, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            }
+            items(WhatsNew.items) { it ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Icon(it.icon, null, tint = c.accent, modifier = Modifier.size(28.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(it.title, color = c.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(it.text, color = c.muted, fontSize = 15.sp)
+                    }
+                }
+            }
+        }
+        Text("Понятно", color = androidx.compose.ui.graphics.Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+             modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp).fillMaxWidth()
+                 .clip(RoundedCornerShape(14.dp)).background(c.accent).clickable(onClick = close).padding(vertical = 14.dp))
     }
 }
 
