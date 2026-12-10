@@ -65,7 +65,8 @@ class PairsWidget : GlanceAppWidget() {
         val systemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
         val c = s.themeId.palette.colors(s.appearanceMode.isDark(systemDark))
-        val lessons = data?.timed(ScheduleFilter(s.subgroup, showMilitary = false, includeCancelled = false)) ?: emptyList()
+        val lessons = data?.timed(ScheduleFilter(s.subgroup, showMilitary = false, includeCancelled = false,
+                                                 hidden = s.hidden(s.groupId))) ?: emptyList()
         provideContent { WidgetContent(s, data != null, lessons, c) }
     }
 }
@@ -330,7 +331,7 @@ object WidgetUpdates {
         val group = s.groupId ?: return
         val now = Instant.now()
         val next = Repository.cached(ctx, group)
-            ?.timed(ScheduleFilter(s.subgroup, showMilitary = false, includeCancelled = false))
+            ?.timed(ScheduleFilter(s.subgroup, showMilitary = false, includeCancelled = false, hidden = s.hidden(group)))
             ?.flatMap { listOf(it.start, it.end) }
             ?.filter { it > now }
             ?.minOrNull() ?: return

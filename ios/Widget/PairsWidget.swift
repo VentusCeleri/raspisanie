@@ -197,7 +197,8 @@ struct PairsProvider: AppIntentTimelineProvider {
 
     private func entries(for config: PairsConfigIntent, settings s: AppSettings, group: Int?,
                          result: LoadResult, now: Date) -> [PairsEntry] {
-        let filter = ScheduleFilter(subgroup: config.subgroup.resolve(s), showMilitary: false, includeCancelled: false)
+        let filter = ScheduleFilter(subgroup: config.subgroup.resolve(s), showMilitary: false, includeCancelled: false,
+                                    hidden: s.hidden(for: group))
         let horizon = now.addingTimeInterval(14 * 24 * 3600)
         let lessons = (result.data?.timed(filter) ?? []).filter { $0.end > now && $0.start < horizon }
         let theme = config.theme.resolve(s)

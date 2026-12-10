@@ -134,12 +134,40 @@ struct ScheduleFilter: Equatable {
     var subgroup: Int
     var showMilitary: Bool
     var includeCancelled: Bool
+    /// Hidden subjects: "Предмет" or "Предмет|Преподаватель" (see AppSettings.hiddenSubjects).
+    var hidden: Set<String> = []
+
+    func isHidden(_ l: Lesson) -> Bool {
+        !hidden.isEmpty && (hidden.contains(l.s) || hidden.contains(SubjectEntry.key(l.s, l.te)))
+    }
+}
+
+/// A subject of the group for the "Предметы" screen; `teachers` has more than one name when
+/// the same subject is taught by several people (languages, electives) and can be hidden per teacher.
+struct SubjectEntry: Identifiable, Hashable {
+    let subject: String
+    let teachers: [String]
+    var id: String { subject }
+
+    static func key(_ subject: String, _ teacher: String) -> String { subject + "|" + teacher }
 }
 
 extension ScheduleData {
+    /// Subjects the user can see with their subgroup and military choice, alphabetically.
+    func subjects(subgroup: Int, showMilitary: Bool) -> [SubjectEntry] {
+        var map: [String: Set<String>] = [:]
+        for l in lessons where (l.sg == 0 || l.sg == subgroup) && (showMilitary || !l.mil) && !l.s.isEmpty {
+            var t = map[l.s] ?? []
+            if !l.te.isEmpty { t.insert(l.te) }
+            map[l.s] = t
+        }
+        return map.map { SubjectEntry(subject: $0.key, teachers: $0.value.sorted()) }
+            .sorted { $0.subject.localizedCompare($1.subject) == .orderedAscending }
+    }
+
     func timed(_ f: ScheduleFilter) -> [TimedLesson] {
         lessons
-            .filter { ($0.sg == 0 || $0.sg == f.subgroup) && (f.showMilitary || !$0.mil) && (f.includeCancelled || !$0.isCancelled) }
+            .filter { ($0.sg == 0 || $0.sg == f.subgroup) && (f.showMilitary || !$0.mil) && (f.includeCancelled || !$0.isCancelled) && !f.isHidden($0) }
             .compactMap { l in
                 guard let s = Schedule.date(l.d, l.t), let e = Schedule.date(l.d, Schedule.endTime(l)) else { return nil }
                 return TimedLesson(lesson: l, start: s, end: e)

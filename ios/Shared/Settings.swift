@@ -31,6 +31,20 @@ struct AppSettings: Codable, Equatable {
     var showMilitary: Bool = false
     var theme: String = ThemeID.sand.rawValue
     var appearance: String = AppearanceMode.system.rawValue
+    /// Subjects the user hid, per group id: "Предмет" (whole subject) or "Предмет|Преподаватель".
+    /// Optional so settings saved by older versions still decode.
+    var hiddenSubjects: [String: [String]]?
+
+    func hidden(for group: Int?) -> Set<String> {
+        guard let group else { return [] }
+        return Set(hiddenSubjects?[String(group)] ?? [])
+    }
+
+    mutating func setHidden(_ keys: Set<String>, for group: Int) {
+        var all = hiddenSubjects ?? [:]
+        all[String(group)] = keys.isEmpty ? nil : keys.sorted()
+        hiddenSubjects = all.isEmpty ? nil : all
+    }
 
     var themeID: ThemeID { ThemeID.from(theme) }
 

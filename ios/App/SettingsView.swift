@@ -43,6 +43,16 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.segmented)
                     Toggle("Показывать военку", isOn: $model.settings.showMilitary)
+                    NavigationLink {
+                        SubjectsView()
+                    } label: {
+                        HStack {
+                            Text("Предметы")
+                            Spacer()
+                            let n = model.settings.hidden(for: model.settings.groupId).count
+                            if n > 0 { Text("скрыто: \(n)").foregroundStyle(c.muted) }
+                        }
+                    }
                 }
                 .listRowBackground(c.card)
 

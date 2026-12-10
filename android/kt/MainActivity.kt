@@ -170,7 +170,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
-private enum class Screen { MAIN, SETTINGS, GROUPS, TEACHER }
+private enum class Screen { MAIN, SETTINGS, GROUPS, TEACHER, SUBJECTS }
 
 var openSettingsOnStart = false
 
@@ -232,7 +232,9 @@ private fun App(vm: AppViewModel, s: AppSettings, c: Swatch) {
         when {
             needsGroup -> GroupPicker(vm, c, s, onboarding = true) {}
             screen == Screen.GROUPS -> GroupPicker(vm, c, s, onboarding = false) { screen = Screen.SETTINGS }
-            screen == Screen.SETTINGS -> SettingsScreen(vm, s, c, onGroups = { screen = Screen.GROUPS }) { screen = Screen.MAIN }
+            screen == Screen.SETTINGS -> SettingsScreen(vm, s, c, onGroups = { screen = Screen.GROUPS },
+                                                        onSubjects = { screen = Screen.SUBJECTS }) { screen = Screen.MAIN }
+            screen == Screen.SUBJECTS -> SubjectsScreen(vm, s, c) { screen = Screen.SETTINGS }
             screen == Screen.TEACHER -> TeacherScreen(vm, c, byName, openTeacher) { screen = Screen.MAIN }
             else -> Column(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f)) {
@@ -246,7 +248,7 @@ private fun App(vm: AppViewModel, s: AppSettings, c: Swatch) {
     }
     BackHandler(enabled = !needsGroup && (screen != Screen.MAIN || tab != 0)) {
         when (screen) {
-            Screen.GROUPS -> screen = Screen.SETTINGS
+            Screen.GROUPS, Screen.SUBJECTS -> screen = Screen.SETTINGS
             Screen.MAIN -> tab = 0
             else -> screen = Screen.MAIN
         }
@@ -410,7 +412,7 @@ private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, byName: Map<
     var selected by remember { mutableStateOf(Schedule.today()) }
 
     val all = remember(data, s) {
-        data?.timed(ScheduleFilter(s.subgroup, s.showMilitary, includeCancelled = true)) ?: emptyList()
+        data?.timed(ScheduleFilter(s.subgroup, s.showMilitary, includeCancelled = true, hidden = s.hidden(s.groupId))) ?: emptyList()
     }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(topInsets))) {
@@ -686,10 +688,61 @@ private fun ExamRow(e: TimedLesson, c: Swatch) {
     }
 }
 
+// ---------------------------------------------------------------- subjects
+
+/** "Предметы": turn off subjects the user does not attend (passed early, electives, the other language). */
+@Composable
+private fun SubjectsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, close: () -> Unit) {
+    val data by vm.data.collectAsStateWithLifecycle()
+    val group = s.groupId ?: return
+    val hidden = s.hidden(group)
+    val subjects = remember(data, s.subgroup, s.showMilitary) { data?.subjects(s.subgroup, s.showMilitary) ?: emptyList() }
+    fun toggle(key: String, on: Boolean) = vm.change { it.withHidden(group, if (on) hidden - key else hidden + key) }
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Предметы", Modifier.weight(1f), color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Pill("Готово", c, close)
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                Small("Выключенные предметы не показываются в расписании, сессии и виджете. Если предмет ведут несколько " +
+                      "преподавателей (языки, факультативы), можно выключить только «не своего».", c)
+            }
+            if (subjects.isEmpty()) item { Small("Расписание группы ещё не загружено.", c) }
+            else item {
+                Card(c) {
+                    Text(s.groupCode ?: "Группа", color = c.muted, fontSize = 13.sp)
+                    subjects.forEachIndexed { i, e ->
+                        if (i > 0) HorizontalDivider(color = c.line)
+                        val on = e.subject !in hidden
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(e.subject, color = if (on) c.ink else c.muted, modifier = Modifier.weight(1f), fontSize = 16.sp)
+                            Switch(on, { v -> toggle(e.subject, v) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+                        }
+                        if (on && e.teachers.size > 1) e.teachers.forEach { t ->
+                            val key = SubjectEntry.key(e.subject, t)
+                            val tOn = key !in hidden
+                            Row(Modifier.padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(t, color = c.muted, modifier = Modifier.weight(1f), fontSize = 14.sp)
+                                Switch(tOn, { v -> toggle(key, v) }, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+                            }
+                        }
+                    }
+                }
+            }
+            if (hidden.isNotEmpty()) item {
+                Text("Показать все предметы", color = c.accent, fontSize = 16.sp,
+                     modifier = Modifier.fillMaxWidth().clickable { vm.change { it.withHidden(group, emptySet()) } }.padding(vertical = 6.dp))
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- settings
 
 @Composable
-private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups: () -> Unit, close: () -> Unit) {
+private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups: () -> Unit, onSubjects: () -> Unit,
+                           close: () -> Unit) {
     val data by vm.data.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val dark = s.appearanceMode.isDark(isSystemInDarkTheme())
@@ -723,6 +776,14 @@ private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups
                         Text("Показывать военку", color = c.ink, modifier = Modifier.weight(1f), fontSize = 16.sp)
                         Switch(s.showMilitary, { v -> vm.change { it.copy(showMilitary = v) } },
                                colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+                    }
+                    HorizontalDivider(color = c.line)
+                    Row(Modifier.fillMaxWidth().clickable(onClick = onSubjects).padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("Предметы", color = c.ink, modifier = Modifier.weight(1f), fontSize = 16.sp)
+                        val n = s.hidden(s.groupId).size
+                        if (n > 0) Text("скрыто: $n  ", color = c.muted, fontSize = 14.sp)
+                        Text("›", color = c.muted, fontSize = 20.sp)
                     }
                 }
             }

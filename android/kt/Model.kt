@@ -36,8 +36,15 @@ data class Lesson(
 data class Meta(val updated: String, val upperMonday: String?, val group: String)
 
 data class ScheduleData(val meta: Meta, val lessons: List<Lesson>) {
+    /** Subjects visible with this subgroup and military choice, alphabetically. */
+    fun subjects(subgroup: Int, showMilitary: Boolean): List<SubjectEntry> = lessons
+        .filter { (it.sg == 0 || it.sg == subgroup) && (showMilitary || !it.mil) && it.s.isNotEmpty() }
+        .groupBy { it.s }
+        .map { (s, ls) -> SubjectEntry(s, ls.map { it.te }.filter { it.isNotEmpty() }.distinct().sorted()) }
+        .sortedWith(compareBy(java.text.Collator.getInstance(java.util.Locale("ru"))) { it.subject })
+
     fun timed(f: ScheduleFilter): List<TimedLesson> = lessons
-        .filter { (it.sg == 0 || it.sg == f.subgroup) && (f.showMilitary || !it.mil) && (f.includeCancelled || !it.isCancelled) }
+        .filter { (it.sg == 0 || it.sg == f.subgroup) && (f.showMilitary || !it.mil) && (f.includeCancelled || !it.isCancelled) && !f.isHidden(it) }
         .mapNotNull { l ->
             val s = Schedule.instant(l.d, l.t) ?: return@mapNotNull null
             val e = Schedule.instant(l.d, Schedule.endTime(l)) ?: return@mapNotNull null
@@ -105,7 +112,21 @@ data class TeacherInfo(val id: String, val name: String, val subjects: List<Stri
     }
 }
 
-data class ScheduleFilter(val subgroup: Int, val showMilitary: Boolean, val includeCancelled: Boolean)
+data class ScheduleFilter(
+    val subgroup: Int, val showMilitary: Boolean, val includeCancelled: Boolean,
+    /** Hidden subjects: "Предмет" or "Предмет|Преподаватель" (see AppSettings.hiddenSubjects). */
+    val hidden: Set<String> = emptySet(),
+) {
+    fun isHidden(l: Lesson): Boolean =
+        hidden.isNotEmpty() && (l.s in hidden || SubjectEntry.key(l.s, l.te) in hidden)
+}
+
+/** A subject of the group for the "Предметы" screen; several teachers → can be hidden per teacher. */
+data class SubjectEntry(val subject: String, val teachers: List<String>) {
+    companion object {
+        fun key(subject: String, teacher: String) = "$subject|$teacher"
+    }
+}
 
 data class TimedLesson(val lesson: Lesson, val start: Instant, val end: Instant) {
     val id: String get() = lesson.id

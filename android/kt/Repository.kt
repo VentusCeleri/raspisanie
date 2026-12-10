@@ -20,7 +20,14 @@ data class AppSettings(
     val showMilitary: Boolean = false,
     val theme: String = ThemeId.SAND.key,
     val appearance: String = Appearance.SYSTEM.key,
+    /** Hidden subjects per group id: "Предмет" (whole subject) or "Предмет|Преподаватель". */
+    val hiddenSubjects: Map<Int, Set<String>> = emptyMap(),
 ) {
+    fun hidden(group: Int?): Set<String> = group?.let { hiddenSubjects[it] } ?: emptySet()
+
+    fun withHidden(group: Int, keys: Set<String>): AppSettings =
+        copy(hiddenSubjects = if (keys.isEmpty()) hiddenSubjects - group else hiddenSubjects + (group to keys))
+
     val themeId get() = ThemeId.from(theme)
     val appearanceMode get() = Appearance.from(appearance)
 
@@ -92,6 +99,9 @@ object Repository {
             .putBoolean("mil", new.showMilitary)
             .putString("theme", new.theme)
             .putString("appearance", new.appearance)
+            .putString("hidden", org.json.JSONObject().apply {
+                new.hiddenSubjects.forEach { (g, keys) -> put(g.toString(), org.json.JSONArray(keys.sorted())) }
+            }.toString())
             .apply()
     }
 
@@ -112,6 +122,13 @@ object Repository {
             subgroup = p.getInt("pg", 1), showMilitary = p.getBoolean("mil", false),
             theme = p.getString("theme", null) ?: ThemeId.SAND.key,
             appearance = p.getString("appearance", null) ?: Appearance.SYSTEM.key,
+            hiddenSubjects = runCatching {
+                val o = org.json.JSONObject(p.getString("hidden", null) ?: "{}")
+                o.keys().asSequence().mapNotNull { k ->
+                    val a = o.getJSONArray(k)
+                    k.toIntOrNull()?.let { it to (0 until a.length()).map { i -> a.getString(i) }.toSet() }
+                }.toMap()
+            }.getOrDefault(emptyMap()),
         )
     }
 

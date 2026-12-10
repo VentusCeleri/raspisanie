@@ -13,7 +13,7 @@ struct ContentView: View {
 
     private var filter: ScheduleFilter {
         ScheduleFilter(subgroup: model.settings.subgroup, showMilitary: model.settings.showMilitary,
-                       includeCancelled: true)
+                       includeCancelled: true, hidden: model.settings.hidden(for: model.settings.groupId))
     }
 
     var body: some View {
