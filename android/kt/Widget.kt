@@ -295,10 +295,28 @@ private fun ColumnScope.TwoColumns(st: NowState, all: List<TimedLesson>, now: In
     }
 }
 
+/** Focus in one row: big room on the left, subject and teacher to its right (saves ~40 dp for the list below). */
+@Composable
+private fun FocusRow(st: NowState, c: Swatch, roomSize: Int) {
+    val f = st.focus ?: return NoMore(c)
+    val l = f.lesson
+    T(headline(st, f), accentOf(l, c), 10, FontWeight.Bold)
+    Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        T(l.r.ifEmpty { "—" }, inkOf(l, c), roomSize, FontWeight.Bold)
+        Spacer(GlanceModifier.width(14.dp))
+        Column(GlanceModifier.defaultWeight()) {
+            T(Schedule.shortName(l.s), c.ink, 15, FontWeight.Medium, lines = 2)
+            T(Schedule.typeLabel(l.ty) + (if (l.n > 1) " ×${l.n}" else "") +
+                  (if (l.te.isNotEmpty()) " · " + l.te.substringBefore(",") else ""), c.muted, 11)
+            if (l.note.isNotEmpty()) T(l.note, c.exam, 10, FontWeight.Medium)
+        }
+    }
+}
+
 @Composable
 private fun ColumnScope.Stacked(st: NowState, all: List<TimedLesson>, now: Instant, c: Swatch, inner: Float, big: Boolean) {
-    Focus(st, c, roomSize = if (big) 40 else 34, details = true)
-    val used = if (big) 126f else 118f
+    FocusRow(st, c, roomSize = if (big) 40 else 34)
+    val used = if (big) 70f else 64f
     Spacer(GlanceModifier.height(10.dp))
     val rows = upcoming(all, st, now, capacity(inner - used - 10))
     if (rows.isEmpty() && st.focus != null) T("больше пар нет", c.muted, 12) else UpList(rows, c)
