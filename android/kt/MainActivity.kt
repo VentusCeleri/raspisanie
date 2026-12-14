@@ -79,9 +79,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun checkUpdate() = viewModelScope.launch { update.value = Repository.checkUpdate(ctx) }
 
-    /** RuStore install → its page (it updates the app itself); side-loaded APK → download the new APK. */
+    /** Side-loaded (and old RuStore) installs → download the new APK; RuStore was dropped 14.12.2026. */
     fun openUpdate(activity: android.content.Context) {
-        val url = if (Repository.installer(ctx) == Repository.RUSTORE_PACKAGE) Repository.RUSTORE_PAGE else Repository.APK_URL
+        val url = Repository.APK_URL
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
     private var lastFetch = 0L
