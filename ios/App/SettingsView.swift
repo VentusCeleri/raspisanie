@@ -56,6 +56,28 @@ struct SettingsView: View {
                 }
                 .listRowBackground(c.card)
 
+                Section {
+                    Toggle(isOn: $model.settings.sessionMode) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Режим сессии")
+                            Text("Когда пары закончились: отсчёт до экзамена, консультации и дни на подготовку")
+                                .font(.caption).foregroundStyle(c.muted)
+                        }
+                    }
+                    Toggle(isOn: $model.settings.showChanges) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Что изменилось")
+                            Text("Плашка, если в расписании перенесли пару или сменили аудиторию")
+                                .font(.caption).foregroundStyle(c.muted)
+                        }
+                    }
+                } header: {
+                    Text("Функции")
+                } footer: {
+                    Text("Всё лишнее можно выключить — останется просто расписание.")
+                }
+                .listRowBackground(c.card)
+
                 Section("Тема") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 12)], spacing: 12) {
                         ForEach(ThemeID.allCases) { t in

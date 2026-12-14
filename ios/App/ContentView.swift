@@ -8,14 +8,13 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showAddGroup = false
     @State private var showWhatsNew = false
+    /// "Обычное расписание" pressed in the session view (until the app restarts).
+    @State private var regularDuringSession = false
 
     private var c: Swatch { model.palette.colors(scheme) }
     private var needsGroup: Bool { model.settings.groupId == nil }
 
-    private var filter: ScheduleFilter {
-        ScheduleFilter(subgroup: model.settings.subgroup, showMilitary: model.settings.showMilitary,
-                       includeCancelled: true, hidden: model.settings.hidden(for: model.settings.groupId))
-    }
+    private var filter: ScheduleFilter { model.settings.filter }
 
     var body: some View {
         let all = model.data?.timed(filter) ?? []
@@ -27,13 +26,30 @@ struct ContentView: View {
                     } else if model.data == nil {
                         emptyState
                     } else {
-                        TimelineView(.periodic(from: .now, by: 30)) { ctx in
-                            NowCard(lessons: all.filter { !$0.lesson.isCancelled }, now: ctx.date, c: c)
+                        if model.settings.showChanges && !model.changes.isEmpty {
+                            ChangesBanner(lines: model.changes, c: c) { withAnimation { model.dismissChanges() } }
                         }
-                        WeekStrip(selectedDay: $selectedDay, lessons: all,
-                                  upperMonday: model.data?.meta.upperMonday, c: c)
-                        DayList(day: selectedDay, lessons: all.filter { $0.day == selectedDay }, c: c)
-                        ExamsSection(lessons: all.filter { $0.lesson.isExam && $0.end > Date() }, c: c)
+                        let now = AppClock.now
+                        let session = model.settings.sessionMode && Session.isActive(all, now: now)
+                        if session && !regularDuringSession {
+                            SessionView(items: Session.items(all, now: now), now: now, c: c) {
+                                withAnimation { regularDuringSession = true }
+                            }
+                        } else {
+                            if session {
+                                Button { withAnimation { regularDuringSession = false } } label: {
+                                    Label("Режим сессии", systemImage: "graduationcap")
+                                        .font(.subheadline.weight(.semibold))
+                                }
+                            }
+                            TimelineView(.periodic(from: .now, by: 30)) { ctx in
+                                NowCard(lessons: all.filter { !$0.lesson.isCancelled }, now: ctx.date, c: c)
+                            }
+                            WeekStrip(selectedDay: $selectedDay, lessons: all,
+                                      upperMonday: model.data?.meta.upperMonday, c: c)
+                            DayList(day: selectedDay, lessons: all.filter { $0.day == selectedDay }, c: c)
+                            ExamsSection(lessons: all.filter { $0.lesson.isExam && $0.end > Date() }, c: c)
+                        }
                     }
                     footer
                 }

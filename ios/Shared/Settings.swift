@@ -34,6 +34,24 @@ struct AppSettings: Codable, Equatable {
     /// Subjects the user hid, per group id: "Предмет" (whole subject) or "Предмет|Преподаватель".
     /// Optional so settings saved by older versions still decode.
     var hiddenSubjects: [String: [String]]?
+    /// Optional features (Настройки → «Функции»). nil = default. Stored as "off" flags so old settings decode
+    /// and the features that are on by default stay on.
+    var sessionModeOff: Bool?
+    var changesOff: Bool?
+
+    /// Filter for the main schedule (with cancelled classes, as on the day list).
+    var filter: ScheduleFilter {
+        ScheduleFilter(subgroup: subgroup, showMilitary: showMilitary, includeCancelled: true, hidden: hidden(for: groupId))
+    }
+
+    var sessionMode: Bool {
+        get { sessionModeOff != true }
+        set { sessionModeOff = newValue ? nil : true }
+    }
+    var showChanges: Bool {
+        get { changesOff != true }
+        set { changesOff = newValue ? nil : true }
+    }
 
     func hidden(for group: Int?) -> Set<String> {
         guard let group else { return [] }
