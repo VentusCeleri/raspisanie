@@ -146,9 +146,9 @@ private fun upcoming(all: List<TimedLesson>, st: NowState, now: Instant, max: In
 }
 
 private const val ROW_DP = 21f
-/** Some launchers (Samsung One UI) report the widget's minimum height, not the real one. We ask for more rows
- *  than the reported height fits; anything that really doesn't fit is clipped by the widget frame. */
-private fun capacity(space: Float): Int = minOf(14, ((space * 1.6f) / ROW_DP).toInt() + 2)
+/** Rows that surely fit: a half-visible row at the bottom looks broken, an empty strip does not.
+ *  Day headers are shorter than classes, so counting them as full rows leaves a little slack. */
+private fun capacity(space: Float): Int = minOf(14, maxOf(0, ((space * 0.95f) / ROW_DP).toInt()))
 
 @Composable
 private fun UpList(rows: List<UpRow>, c: Swatch, compact: Boolean = false) {
@@ -196,7 +196,7 @@ private fun ColumnScope.Pillar(st: NowState, all: List<TimedLesson>, now: Instan
     T(f.lesson.r.ifEmpty { "—" }, inkOf(f.lesson, c), 22, FontWeight.Bold)
     T(Schedule.shortName(f.lesson.s), c.ink, 11, FontWeight.Medium, lines = 2)
     Spacer(GlanceModifier.height(8.dp))
-    upcoming(all, st, now, capacity((inner - 80) / 1.6f)).forEach { r ->
+    upcoming(all, st, now, capacity(inner - 80)).forEach { r ->
         when (r) {
             is UpRow.Day -> T(r.label.substringBefore(",").take(6), c.muted, 9, FontWeight.Bold,
                               modifier = GlanceModifier.padding(top = 4.dp))
