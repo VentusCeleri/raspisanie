@@ -38,6 +38,11 @@ struct AppSettings: Codable, Equatable {
     /// and the features that are on by default stay on.
     var sessionModeOff: Bool?
     var changesOff: Bool?
+    /// «Напоминания»: minutes before a class; nil = off (default).
+    var remindMinutes: Int?
+    var shareDayOff: Bool?
+    /// «Пара на экране блокировки» (Live Activity); off by default.
+    var liveActivityOn: Bool?
 
     /// Filter for the main schedule (with cancelled classes, as on the day list).
     var filter: ScheduleFilter {
@@ -51,6 +56,16 @@ struct AppSettings: Codable, Equatable {
     var showChanges: Bool {
         get { changesOff != true }
         set { changesOff = newValue ? nil : true }
+    }
+
+    var liveActivity: Bool {
+        get { liveActivityOn == true }
+        set { liveActivityOn = newValue ? true : nil }
+    }
+
+    var shareDay: Bool {
+        get { shareDayOff != true }
+        set { shareDayOff = newValue ? nil : true }
     }
 
     func hidden(for group: Int?) -> Set<String> {

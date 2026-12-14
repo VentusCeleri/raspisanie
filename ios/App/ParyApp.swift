@@ -18,7 +18,7 @@ struct ParyApp: App {
                     await teachers.refresh()
                 }
                 .onChange(of: scenePhase) { _, phase in
-                    if phase == .active { Task { await model.refreshIfStale() } }
+                    if phase == .active { Task { await model.refreshIfStale(); await model.updateLivePair() } }
                 }
         }
     }
@@ -56,6 +56,14 @@ final class AppModel: ObservableObject {
                 // Subgroup / hidden subjects changed: re-baseline so it doesn't show up as "changes".
                 Changes.update(group: g, lessons: data.timed(settings.filter), record: false)
             }
+            if settings.groupId != oldValue.groupId || settings.filter != oldValue.filter
+                || settings.remindMinutes != oldValue.remindMinutes {
+                Reminders.reschedule(settings: settings, data: data)
+            }
+            if settings.groupId != oldValue.groupId || settings.filter != oldValue.filter
+                || settings.liveActivity != oldValue.liveActivity {
+                Task { await updateLivePair() }
+            }
             WidgetCenter.shared.reloadAllTimelines()
         }
     }
@@ -74,6 +82,7 @@ final class AppModel: ObservableObject {
         data = s.groupId.flatMap { ScheduleSource.cached(group: $0) }
         groups = ScheduleSource.cachedGroups()
         changes = s.groupId.map { Changes.pending(group: $0) } ?? []
+        Reminders.reschedule(settings: s, data: data)
     }
 
     func dismissChanges() {
@@ -102,6 +111,8 @@ final class AppModel: ObservableObject {
         if !result.offline, let fresh = result.data {
             Changes.update(group: group, lessons: fresh.timed(settings.filter), record: settings.showChanges)
             changes = Changes.pending(group: group)
+            Reminders.reschedule(settings: settings, data: fresh)
+            await updateLivePair()
         }
         if !result.offline {
             lastFetch = Date()
@@ -109,6 +120,8 @@ final class AppModel: ObservableObject {
             Stats.pingIfNeeded(group: group)
         }
     }
+
+    func updateLivePair() async { await LivePair.update(settings: settings, data: data) }
 
     func refreshIfStale() async {
         if let lastFetch, Date().timeIntervalSince(lastFetch) < 10 * 60 { return }

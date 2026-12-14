@@ -1,6 +1,7 @@
 import AppIntents
 import SwiftUI
 import WidgetKit
+import ActivityKit
 
 // MARK: - Configuration ("Изменить виджет")
 
@@ -224,7 +225,10 @@ struct PairsProvider: AppIntentTimelineProvider {
 
 @main
 struct PairsWidgetBundle: WidgetBundle {
-    var body: some Widget { PairsWidget() }
+    var body: some Widget {
+        PairsWidget()
+        PairLiveActivity()
+    }
 }
 
 struct PairsWidget: Widget {
@@ -507,6 +511,84 @@ struct PairsWidgetView: View {
     private var offlineNote: some View {
         if entry.offline {
             Text("нет сети · последняя копия").font(.system(size: 9)).foregroundStyle(c.muted).lineLimit(1)
+        }
+    }
+}
+
+// MARK: - Live Activity «Пара на экране блокировки»
+
+struct PairLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: PairAttributes.self) { context in
+            PairLiveView(state: context.state, group: context.attributes.group, stale: context.isStale)
+                .padding(16)
+                .activityBackgroundTint(Color.black.opacity(0.55))
+                .activitySystemActionForegroundColor(.white)
+        } dynamicIsland: { context in
+            let s = context.state
+            return DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Text(s.room.isEmpty ? "—" : s.room).font(.title2.weight(.heavy)).monospacedDigit()
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    PairTimer(state: s, stale: context.isStale).font(.title3.weight(.semibold)).frame(maxWidth: 90)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(s.subject).font(.headline).lineLimit(1)
+                        if let n = s.next { Text(n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } compactLeading: {
+                Text(s.room.isEmpty ? "—" : s.room).font(.caption.weight(.heavy)).monospacedDigit()
+            } compactTrailing: {
+                PairTimer(state: s, stale: context.isStale).font(.caption.weight(.semibold)).frame(maxWidth: 52)
+            } minimal: {
+                Text(s.room.isEmpty ? "•" : s.room).font(.caption2.weight(.heavy)).minimumScaleFactor(0.5)
+            }
+        }
+    }
+}
+
+/// Before the class: «в 10:15»; during it: countdown to the end.
+private struct PairTimer: View {
+    let state: PairAttributes.ContentState
+    let stale: Bool
+    var body: some View {
+        if stale || Date() >= state.start {
+            Text(timerInterval: state.start...state.end, countsDown: true).monospacedDigit().multilineTextAlignment(.trailing)
+        } else {
+            Text("в " + Self.hm.string(from: state.start)).monospacedDigit()
+        }
+    }
+    static let hm: DateFormatter = {
+        let f = DateFormatter(); f.dateFormat = "H:mm"; f.timeZone = TimeZone(identifier: "Europe/Moscow"); return f
+    }()
+}
+
+private struct PairLiveView: View {
+    let state: PairAttributes.ContentState
+    let group: String
+    let stale: Bool
+    var body: some View {
+        let ongoing = stale || Date() >= state.start
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ongoing ? "СЕЙЧАС · ДО КОНЦА" : "СЛЕДУЮЩАЯ ПАРА")
+                    .font(.caption2.weight(.bold)).foregroundStyle(.white.opacity(0.7))
+                Text(state.subject).font(.headline).foregroundStyle(.white).lineLimit(1)
+                Text([state.kind, PairTimer.hm.string(from: state.start) + "–" + PairTimer.hm.string(from: state.end)]
+                        .filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.white.opacity(0.8))
+                if let n = state.next { Text(n).font(.caption2).foregroundStyle(.white.opacity(0.7)).lineLimit(1) }
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(state.room.isEmpty ? "—" : state.room).font(.title.weight(.heavy)).foregroundStyle(.white).monospacedDigit()
+                PairTimer(state: state, stale: stale).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: 90, alignment: .trailing)
+            }
         }
     }
 }

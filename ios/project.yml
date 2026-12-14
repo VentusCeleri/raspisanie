@@ -45,6 +45,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.education
+        NSSupportsLiveActivities: true
   PairsWidget:
     type: app-extension
     platform: iOS

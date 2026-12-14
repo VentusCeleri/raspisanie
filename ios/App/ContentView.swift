@@ -331,12 +331,26 @@ struct DayList: View {
     let day: Date
     let lessons: [TimedLesson]
     let c: Swatch
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("\(Schedule.weekdayFull[Schedule.weekday(day)].capitalized), \(Schedule.longDate(day))")
-                .font(.title3.weight(.bold))
-                .foregroundStyle(c.ink)
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(Schedule.weekdayFull[Schedule.weekday(day)].capitalized), \(Schedule.longDate(day))")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(c.ink)
+                Spacer()
+                if model.settings.shareDay,
+                   let img = DayShare.image(group: model.settings.groupCode ?? "", day: day, lessons: lessons, c: c, scheme: scheme) {
+                    ShareLink(item: img, preview: SharePreview("Пары на \(Schedule.longDate(day))", image: img)) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(c.accent)
+                    }
+                    .accessibilityLabel("Поделиться днём картинкой")
+                }
+            }
             if lessons.isEmpty {
                 Text("Пар нет")
                     .foregroundStyle(c.muted)

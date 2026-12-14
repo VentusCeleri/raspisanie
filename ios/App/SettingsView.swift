@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @State private var showGroupPicker = false
+    @State private var notifDenied = false
 
     private var theme: ThemeID { model.settings.themeID }
     private var c: Swatch { theme.palette.colors(scheme) }
@@ -71,6 +72,39 @@ struct SettingsView: View {
                                 .font(.caption).foregroundStyle(c.muted)
                         }
                     }
+                    Toggle(isOn: Binding(get: { model.settings.remindMinutes != nil }, set: { on in
+                        if on {
+                            Task {
+                                if await Reminders.requestAccess() { model.settings.remindMinutes = 10 }
+                                else { notifDenied = true }
+                            }
+                        } else { model.settings.remindMinutes = nil }
+                    })) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Напоминания")
+                            Text("Уведомление перед парой: предмет и аудитория")
+                                .font(.caption).foregroundStyle(c.muted)
+                        }
+                    }
+                    if let m = model.settings.remindMinutes {
+                        Picker("Когда", selection: Binding(get: { m }, set: { model.settings.remindMinutes = $0 })) {
+                            ForEach(Reminders.options, id: \.self) { Text(Reminders.label($0)).tag($0) }
+                        }
+                    }
+                    Toggle(isOn: $model.settings.liveActivity) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Пара на экране блокировки")
+                            Text("Текущая или следующая пара, аудитория и сколько до конца — на экране блокировки и в Dynamic Island")
+                                .font(.caption).foregroundStyle(c.muted)
+                        }
+                    }
+                    Toggle(isOn: $model.settings.shareDay) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Поделиться днём")
+                            Text("Кнопка у дня: расписание картинкой — в чат группы")
+                                .font(.caption).foregroundStyle(c.muted)
+                        }
+                    }
                 } header: {
                     Text("Функции")
                 } footer: {
@@ -124,6 +158,14 @@ struct SettingsView: View {
             .background(c.bg.ignoresSafeArea())
             .foregroundStyle(c.ink)
             .navigationTitle("Настройки")
+            .alert("Уведомления выключены", isPresented: $notifDenied) {
+                Button("Открыть настройки") {
+                    if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                }
+                Button("Отмена", role: .cancel) {}
+            } message: {
+                Text("Разреши уведомления для «Пар» в настройках iPhone, потом включи напоминания снова.")
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Готово") { dismiss() } }
