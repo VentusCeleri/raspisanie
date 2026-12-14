@@ -33,6 +33,10 @@ data class AppSettings(
     val shareDay: Boolean = true,
 ) {
     /** Filter for the main schedule (with cancelled classes, as on the day list). */
+    /** «Календарь»: the group's .ics made by the server each night (hidden subjects not applied). */
+    val calendarPath: String?
+        get() = groupId?.let { "storage.yandexcloud.net/pary-rgu/ics/$it-$subgroup${if (showMilitary) "-m" else ""}.ics" }
+
     val filter: ScheduleFilter
         get() = ScheduleFilter(subgroup, showMilitary, includeCancelled = true, hidden = hidden(groupId))
 

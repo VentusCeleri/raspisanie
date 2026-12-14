@@ -1016,6 +1016,24 @@ private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups
                     FeatureSwitch("Поделиться днём", "Кнопка у дня: расписание картинкой — в чат группы", s.shareDay, c) { v ->
                         vm.change { it.copy(shareDay = v) }
                     }
+                    s.calendarPath?.let { path ->
+                        HorizontalDivider(color = c.line)
+                        Column(Modifier.fillMaxWidth().clickable {
+                            // Google Calendar subscribes by URL (syncs to the phone's calendar app with the account).
+                            val cid = java.net.URLEncoder.encode("webcal://$path", "UTF-8")
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://calendar.google.com/calendar/render?cid=$cid")))
+                        }.padding(vertical = 6.dp)) {
+                            Text("Добавить пары в Google Календарь", color = c.accent, fontSize = 16.sp)
+                            Text("Подписка: пары появятся в календаре и будут обновляться сами. Скрытые предметы там останутся.",
+                                 color = c.muted, fontSize = 12.sp)
+                        }
+                        Text("Скопировать ссылку для другого календаря", color = c.accent, fontSize = 13.sp,
+                             modifier = Modifier.clickable {
+                                 val cm = ctx.getSystemService(android.content.ClipboardManager::class.java)
+                                 cm.setPrimaryClip(android.content.ClipData.newPlainText("Пары — календарь", "https://$path"))
+                                 android.widget.Toast.makeText(ctx, "Ссылка скопирована", android.widget.Toast.LENGTH_SHORT).show()
+                             }.padding(vertical = 4.dp))
+                    }
                     Text("Всё лишнее можно выключить — останется просто расписание.", color = c.muted, fontSize = 12.sp)
                 }
             }

@@ -98,6 +98,15 @@ struct SettingsView: View {
                                 .font(.caption).foregroundStyle(c.muted)
                         }
                     }
+                    if let path = model.settings.calendarPath, let url = URL(string: "webcal://" + path) {
+                        Button { UIApplication.shared.open(url) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Добавить пары в Календарь").foregroundStyle(c.accent)
+                                Text("Подписка: пары \(model.settings.groupCode ?? "группы") появятся в «Календаре» iPhone и будут обновляться сами. Скрытые предметы там останутся.")
+                                    .font(.caption).foregroundStyle(c.muted)
+                            }
+                        }
+                    }
                     Toggle(isOn: $model.settings.shareDay) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Поделиться днём")

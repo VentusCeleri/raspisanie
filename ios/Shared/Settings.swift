@@ -79,6 +79,13 @@ struct AppSettings: Codable, Equatable {
         hiddenSubjects = all.isEmpty ? nil : all
     }
 
+    /// «Календарь»: .ics of the group made by the server each night (subgroup and military chosen here;
+    /// hidden subjects are not applied — the file is shared by the whole group).
+    var calendarPath: String? {
+        guard let groupId else { return nil }
+        return "storage.yandexcloud.net/pary-rgu/ics/\(groupId)-\(subgroup)\(showMilitary ? "-m" : "").ics"
+    }
+
     var themeID: ThemeID { ThemeID.from(theme) }
 
     /// Followed groups; always contains the active one.
