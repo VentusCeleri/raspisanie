@@ -22,7 +22,14 @@ data class AppSettings(
     val appearance: String = Appearance.SYSTEM.key,
     /** Hidden subjects per group id: "Предмет" (whole subject) or "Предмет|Преподаватель". */
     val hiddenSubjects: Map<Int, Set<String>> = emptyMap(),
+    /** Optional features (Настройки → «Функции»), on by default. */
+    val sessionMode: Boolean = true,
+    val showChanges: Boolean = true,
 ) {
+    /** Filter for the main schedule (with cancelled classes, as on the day list). */
+    val filter: ScheduleFilter
+        get() = ScheduleFilter(subgroup, showMilitary, includeCancelled = true, hidden = hidden(groupId))
+
     fun hidden(group: Int?): Set<String> = group?.let { hiddenSubjects[it] } ?: emptySet()
 
     fun withHidden(group: Int, keys: Set<String>): AppSettings =
@@ -99,6 +106,8 @@ object Repository {
             .putBoolean("mil", new.showMilitary)
             .putString("theme", new.theme)
             .putString("appearance", new.appearance)
+            .putBoolean("sessionMode", new.sessionMode)
+            .putBoolean("showChanges", new.showChanges)
             .putString("hidden", org.json.JSONObject().apply {
                 new.hiddenSubjects.forEach { (g, keys) -> put(g.toString(), org.json.JSONArray(keys.sorted())) }
             }.toString())
@@ -122,6 +131,8 @@ object Repository {
             subgroup = p.getInt("pg", 1), showMilitary = p.getBoolean("mil", false),
             theme = p.getString("theme", null) ?: ThemeId.SAND.key,
             appearance = p.getString("appearance", null) ?: Appearance.SYSTEM.key,
+            sessionMode = p.getBoolean("sessionMode", true),
+            showChanges = p.getBoolean("showChanges", true),
             hiddenSubjects = runCatching {
                 val o = org.json.JSONObject(p.getString("hidden", null) ?: "{}")
                 o.keys().asSequence().mapNotNull { k ->

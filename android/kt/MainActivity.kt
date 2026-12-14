@@ -68,6 +68,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val loading = MutableStateFlow(false)
     val groups = MutableStateFlow(Repository.cachedGroups(app))
     val update = MutableStateFlow<UpdateInfo?>(null)
+    /** «Что изменилось» lines for the active group. */
+    val changes = MutableStateFlow(settings.value.groupId?.let { Changes.pending(app, it) } ?: emptyList())
+
+    fun dismissChanges() {
+        settings.value.groupId?.let { Changes.dismiss(ctx, it) }
+        changes.value = emptyList()
+    }
 
     fun checkUpdate() = viewModelScope.launch { update.value = Repository.checkUpdate(ctx) }
 
@@ -79,12 +86,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var lastFetch = 0L
 
     fun change(f: (AppSettings) -> AppSettings) {
-        val oldGroup = settings.value.groupId
+        val old = settings.value
+        val oldGroup = old.groupId
         Repository.update(ctx, f)
-        if (settings.value.groupId != oldGroup) {
-            data.value = settings.value.groupId?.let { Repository.cached(ctx, it) }
+        val s = settings.value
+        if (s.groupId != oldGroup) {
+            data.value = s.groupId?.let { Repository.cached(ctx, it) }
+            changes.value = s.groupId?.let { Changes.pending(ctx, it) } ?: emptyList()
             lastFetch = 0
             refresh()
+        } else if (s.filter != old.filter) {
+            // Subgroup / hidden subjects changed: re-baseline so it doesn't show up as "changes".
+            val g = s.groupId; val d = data.value
+            if (g != null && d != null) Changes.update(ctx, g, d.timed(s.filter), record = false)
         }
         WidgetUpdates.updateNow(ctx)
     }
@@ -104,6 +118,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (group == settings.value.groupId) {
                 r.data?.let { data.value = it }
                 offline.value = r.offline
+                val fresh = r.data
+                if (!r.offline && fresh != null) {
+                    val s = settings.value
+                    Changes.update(ctx, group, fresh.timed(s.filter), record = s.showChanges)
+                    changes.value = Changes.pending(ctx, group)
+                }
                 if (!r.offline) {
                     lastFetch = System.currentTimeMillis()
                     WidgetUpdates.updateNow(ctx)
@@ -412,13 +432,15 @@ private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, byName: Map<
     val loading by vm.loading.collectAsStateWithLifecycle()
     val offline by vm.offline.collectAsStateWithLifecycle()
     val update by vm.update.collectAsStateWithLifecycle()
+    val changes by vm.changes.collectAsStateWithLifecycle()
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var now by remember { mutableStateOf(Instant.now()) }
+    var regularDuringSession by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { while (true) { delay(30_000); now = Instant.now() } }
     var selected by remember { mutableStateOf(Schedule.today()) }
 
     val all = remember(data, s) {
-        data?.timed(ScheduleFilter(s.subgroup, s.showMilitary, includeCancelled = true, hidden = s.hidden(s.groupId))) ?: emptyList()
+        data?.timed(s.filter) ?: emptyList()
     }
 
     Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(topInsets))) {
@@ -443,6 +465,25 @@ private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, byName: Map<
                 if (data == null) {
                     item { EmptyState(loading, c) { vm.refresh() } }
                 } else {
+                    if (s.showChanges && changes.isNotEmpty()) item { ChangesBanner(changes, c) { vm.dismissChanges() } }
+                }
+                val session = data != null && s.sessionMode && Session.isActive(all, now)
+                if (session && !regularDuringSession) {
+                    val items = Session.items(all, now)
+                    items.firstOrNull()?.let { f -> item { SessionHero(f, c) } }
+                    if (items.size > 1) {
+                        item { Text("Дальше", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+                        itemsIndexed(items.drop(1), key = { i, it -> "s$i|${it.final.id}" }) { _, it -> SessionRow(it, c) }
+                    }
+                    item {
+                        Text("Обычное расписание", color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                             modifier = Modifier.clickable { regularDuringSession = true }.padding(vertical = 4.dp))
+                    }
+                } else if (data != null) {
+                    if (session) item {
+                        Text("Режим сессии", color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                             modifier = Modifier.clickable { regularDuringSession = false }.padding(vertical = 4.dp))
+                    }
                     item { NowCard(all.filter { !it.lesson.isCancelled }, now, c) }
                     item { WeekStrip(selected, { selected = it }, all, data?.meta?.upperMonday, c) }
                     item {
@@ -694,22 +735,87 @@ private fun ExamRow(e: TimedLesson, c: Swatch) {
     }
 }
 
+// ---------------------------------------------------------------- session / changes
+
+private fun finalLine(e: TimedLesson): String {
+    val kind = if (e.lesson.isExam) "Экзамен" else e.lesson.ty.replaceFirstChar { it.uppercase() }
+    return "$kind · ${Schedule.dayLabel(e.day)} · ${e.lesson.t}" + if (e.lesson.r.isEmpty()) "" else " · ауд. ${e.lesson.r}"
+}
+
+@Composable
+private fun FeatureSwitch(title: String, hint: String, on: Boolean, c: Swatch, set: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = c.ink, fontSize = 16.sp)
+            Text(hint, color = c.muted, fontSize = 12.sp)
+        }
+        Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = c.accent))
+    }
+}
+
+@Composable
+private fun SessionHero(it: Session.Item, c: Swatch) {
+    val f = it.final
+    Card(c) {
+        Text("СЕССИЯ · ${Session.countdown(f.day, Schedule.today()).uppercase()}", color = c.exam,
+             fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(f.lesson.s, color = c.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(finalLine(f), color = c.ink, fontSize = 15.sp)
+        it.consultation?.let { k ->
+            Text("Консультация · ${Schedule.dayLabel(k.day)} · ${k.lesson.t}" + if (k.lesson.r.isEmpty()) "" else " · ауд. ${k.lesson.r}",
+                 color = c.muted, fontSize = 14.sp)
+        }
+        if (f.lesson.te.isNotEmpty()) Text(f.lesson.te, color = c.muted, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun SessionRow(it: Session.Item, c: Swatch) {
+    val f = it.final
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.card).padding(12.dp),
+           verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(f.lesson.s, color = c.ink, fontWeight = FontWeight.SemiBold)
+        Text(finalLine(f), color = c.muted, fontSize = 14.sp)
+        it.consultation?.let { k -> Text("Консультация · ${Schedule.dayLabel(k.day)} · ${k.lesson.t}", color = c.muted, fontSize = 13.sp) }
+        if (it.prepDays > 0) Text("На подготовку: ${Session.days(it.prepDays)}", color = c.exam, fontSize = 12.sp,
+                                  fontWeight = FontWeight.Bold,
+                                  modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(c.exam.copy(alpha = 0.12f))
+                                      .padding(horizontal = 7.dp, vertical = 3.dp))
+    }
+}
+
+@Composable
+private fun ChangesBanner(lines: List<String>, c: Swatch, close: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Card(c) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Что изменилось", color = c.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text("✕", color = c.muted, fontSize = 16.sp, modifier = Modifier.clickable(onClick = close).padding(4.dp))
+        }
+        (if (open) lines else lines.take(3)).forEach { Text(it, color = c.ink, fontSize = 14.sp) }
+        if (lines.size > 3) Text(if (open) "Свернуть" else "Ещё ${lines.size - 3}", color = c.accent, fontSize = 14.sp,
+                                 modifier = Modifier.clickable { open = !open })
+    }
+}
+
 // ---------------------------------------------------------------- what's new
 
 /** "Что нового": shown once after an update that brings `ID`; fresh installs skip it. */
 object WhatsNew {
-    private const val ID = "2026-12-subjects"
+    private const val ID = "2026-12-session"
     private const val PREFS = "whatsnew"
 
     data class Item(val icon: androidx.compose.ui.graphics.vector.ImageVector, val title: String, val text: String)
 
     val items = listOf(
+        Item(Icons.Default.DateRange, "Режим сессии",
+             "Когда начинается сессия, на главном — ближайший экзамен, отсчёт дней, консультации и сколько дней на подготовку."),
+        Item(Icons.Default.Refresh, "Что изменилось",
+             "Если пару перенесли, сменили аудиторию или отменили — увидишь это сверху при открытии."),
         Item(Icons.Default.Settings, "Скрытие предметов",
              "Настройки → «Предметы»: выключи сданные предметы, факультативы или «не свой» язык — они пропадут из расписания, сессии и виджета."),
-        Item(Icons.Default.DateRange, "Сессия у всех групп",
-             "Экзамены и зачёты теперь подгружаются для всех групп, а не только для части."),
-        Item(Icons.Default.Refresh, "Быстрее загрузка",
-             "Расписание загружается с сервера в России — быстрее и надёжнее."),
+        Item(Icons.Default.Check, "Всё отключается",
+             "Настройки → «Функции»: лишнее можно выключить — останется просто расписание."),
     )
 
     fun shouldShow(ctx: android.content.Context, hasGroup: Boolean): Boolean {
@@ -850,6 +956,20 @@ private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups
                         if (n > 0) Text("скрыто: $n  ", color = c.muted, fontSize = 14.sp)
                         Text("›", color = c.muted, fontSize = 20.sp)
                     }
+                }
+            }
+            item { Header("Функции", c) }
+            item {
+                Card(c) {
+                    FeatureSwitch("Режим сессии", "Во время сессии на главном — экзамены и отсчёт", s.sessionMode, c) { v ->
+                        vm.change { it.copy(sessionMode = v) }
+                    }
+                    HorizontalDivider(color = c.line)
+                    FeatureSwitch("Что изменилось", "Плашка о переносах, отменах и смене аудиторий", s.showChanges, c) { v ->
+                        if (!v) vm.dismissChanges()
+                        vm.change { it.copy(showChanges = v) }
+                    }
+                    Text("Всё лишнее можно выключить — останется просто расписание.", color = c.muted, fontSize = 12.sp)
                 }
             }
             item { Header("Тема", c) }
