@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -486,11 +487,17 @@ private fun MainScreen(vm: AppViewModel, s: AppSettings, c: Swatch, byName: Map<
                     }
                     item { NowCard(all.filter { !it.lesson.isCancelled }, now, c) }
                     item { WeekStrip(selected, { selected = it }, all, data?.meta?.upperMonday, c) }
+                    val day = all.filter { it.day == selected }
                     item {
                         val d = Schedule.weekdayFull[selected.dayOfWeek.value - 1]
-                        Text("$d, ${Schedule.longDate(selected)}", color = c.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("$d, ${Schedule.longDate(selected)}", color = c.ink, fontSize = 20.sp,
+                                 fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            if (s.shareDay) IconButton(onClick = {
+                                DayShare.share(ctx, s.groupCode ?: "", selected, day, c)
+                            }) { Icon(Icons.Default.Share, contentDescription = "Поделиться днём картинкой", tint = c.accent) }
+                        }
                     }
-                    val day = all.filter { it.day == selected }
                     if (day.isEmpty()) item { Text("Пар нет", color = c.muted) }
                     itemsIndexed(day, key = { i, l -> "d$i|${l.id}" }) { _, l -> LessonRow(l, now, c, byName, openTeacher) }
                     val exams = all.filter { it.lesson.isExam && it.end > now }
@@ -812,6 +819,12 @@ object WhatsNew {
              "Когда начинается сессия, на главном — ближайший экзамен, отсчёт дней, консультации и сколько дней на подготовку."),
         Item(Icons.Default.Refresh, "Что изменилось",
              "Если пару перенесли, сменили аудиторию или отменили — увидишь это сверху при открытии."),
+        Item(Icons.Default.Notifications, "Напоминания",
+             "За 5–30 минут до пары — уведомление с предметом и аудиторией. Включается в Настройках → «Функции»."),
+        Item(Icons.Default.DateRange, "Пара в шторке",
+             "Текущая пара, аудитория и обратный отсчёт до конца — прямо в уведомлениях."),
+        Item(Icons.Default.Share, "Поделиться днём",
+             "Кнопка рядом с датой: расписание дня картинкой — сразу в чат группы."),
         Item(Icons.Default.Settings, "Скрытие предметов",
              "Настройки → «Предметы»: выключи сданные предметы, факультативы или «не свой» язык — они пропадут из расписания, сессии и виджета."),
         Item(Icons.Default.Check, "Всё отключается",
@@ -968,6 +981,40 @@ private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups
                     FeatureSwitch("Что изменилось", "Плашка о переносах, отменах и смене аудиторий", s.showChanges, c) { v ->
                         if (!v) vm.dismissChanges()
                         vm.change { it.copy(showChanges = v) }
+                    }
+                    HorizontalDivider(color = c.line)
+                    // Notifications need a runtime permission on Android 13+; the switch turns on only if granted.
+                    var pendingOn by remember { mutableStateOf<((AppSettings) -> AppSettings)?>(null) }
+                    val askNotif = androidx.activity.compose.rememberLauncherForActivityResult(
+                        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
+                        val f = pendingOn; pendingOn = null
+                        if (granted && f != null) vm.change(f)
+                        else if (!granted) android.widget.Toast.makeText(ctx,
+                            "Разреши уведомления для «Пар» в настройках телефона", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    fun withNotif(f: (AppSettings) -> AppSettings) {
+                        if (android.os.Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(
+                                android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                            pendingOn = f
+                            askNotif.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        } else vm.change(f)
+                    }
+                    FeatureSwitch("Напоминания", "Уведомление перед парой: предмет и аудитория", s.remindMinutes != null, c) { v ->
+                        if (v) withNotif { it.copy(remindMinutes = 10) } else vm.change { it.copy(remindMinutes = null) }
+                    }
+                    s.remindMinutes?.let { m ->
+                        Segmented(Alerts.reminderOptions.map { "$it мин" }, Alerts.reminderOptions.indexOf(m).coerceAtLeast(0), c) { i ->
+                            vm.change { it.copy(remindMinutes = Alerts.reminderOptions[i]) }
+                        }
+                    }
+                    HorizontalDivider(color = c.line)
+                    FeatureSwitch("Пара в шторке", "Текущая или следующая пара, аудитория и сколько до конца — в уведомлениях",
+                                  s.livePair, c) { v ->
+                        if (v) withNotif { it.copy(livePair = true) } else vm.change { it.copy(livePair = false) }
+                    }
+                    HorizontalDivider(color = c.line)
+                    FeatureSwitch("Поделиться днём", "Кнопка у дня: расписание картинкой — в чат группы", s.shareDay, c) { v ->
+                        vm.change { it.copy(shareDay = v) }
                     }
                     Text("Всё лишнее можно выключить — останется просто расписание.", color = c.muted, fontSize = 12.sp)
                 }

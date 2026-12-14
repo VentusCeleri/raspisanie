@@ -25,6 +25,12 @@ data class AppSettings(
     /** Optional features (Настройки → «Функции»), on by default. */
     val sessionMode: Boolean = true,
     val showChanges: Boolean = true,
+    /** «Напоминания»: minutes before a class; null = off (default). */
+    val remindMinutes: Int? = null,
+    /** «Пара в шторке»: ongoing notification; off by default. */
+    val livePair: Boolean = false,
+    /** «Поделиться днём» button; on by default. */
+    val shareDay: Boolean = true,
 ) {
     /** Filter for the main schedule (with cancelled classes, as on the day list). */
     val filter: ScheduleFilter
@@ -108,6 +114,9 @@ object Repository {
             .putString("appearance", new.appearance)
             .putBoolean("sessionMode", new.sessionMode)
             .putBoolean("showChanges", new.showChanges)
+            .putInt("remindMinutes", new.remindMinutes ?: 0)
+            .putBoolean("livePair", new.livePair)
+            .putBoolean("shareDay", new.shareDay)
             .putString("hidden", org.json.JSONObject().apply {
                 new.hiddenSubjects.forEach { (g, keys) -> put(g.toString(), org.json.JSONArray(keys.sorted())) }
             }.toString())
@@ -133,6 +142,9 @@ object Repository {
             appearance = p.getString("appearance", null) ?: Appearance.SYSTEM.key,
             sessionMode = p.getBoolean("sessionMode", true),
             showChanges = p.getBoolean("showChanges", true),
+            remindMinutes = p.getInt("remindMinutes", 0).takeIf { it > 0 },
+            livePair = p.getBoolean("livePair", false),
+            shareDay = p.getBoolean("shareDay", true),
             hiddenSubjects = runCatching {
                 val o = org.json.JSONObject(p.getString("hidden", null) ?: "{}")
                 o.keys().asSequence().mapNotNull { k ->

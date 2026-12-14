@@ -342,6 +342,7 @@ object WidgetUpdates {
     suspend fun redraw(ctx: Context) {
         PairsWidget().updateAll(ctx)
         scheduleBoundary(ctx)
+        Alerts.sync(ctx)
     }
 
     private fun scheduleBoundary(ctx: Context) {
