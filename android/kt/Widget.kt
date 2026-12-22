@@ -160,7 +160,7 @@ private fun UpList(rows: List<UpRow>, c: Swatch, compact: Boolean = false) {
                                  verticalAlignment = Alignment.CenterVertically) {
                 T(r.l.lesson.t, c.muted, 12, FontWeight.Bold, modifier = GlanceModifier.width(if (compact) 38.dp else 44.dp))
                 T(Schedule.shortName(r.l.lesson.s), c.ink, 12, FontWeight.Medium, modifier = GlanceModifier.defaultWeight())
-                T(r.l.lesson.r, inkOf(r.l.lesson, c), 13, FontWeight.Bold)
+                T(r.l.lesson.shortRoom, inkOf(r.l.lesson, c), 13, FontWeight.Bold)
             }
         }
     }
@@ -178,7 +178,7 @@ private fun Focus(st: NowState, c: Swatch, roomSize: Int, details: Boolean) {
     val f = st.focus ?: return NoMore(c)
     val l = f.lesson
     T(headline(st, f), accentOf(l, c), 10, FontWeight.Bold)
-    T(l.r.ifEmpty { "—" }, inkOf(l, c), roomSize, FontWeight.Bold)
+    T(l.shortRoom.ifEmpty { "—" }, inkOf(l, c), roomSize, FontWeight.Bold)
     T(Schedule.shortName(l.s), c.ink, if (roomSize >= 36) 15 else 13, FontWeight.Medium, lines = if (details) 2 else 1)
     if (details) {
         T(Schedule.typeLabel(l.ty) + (if (l.n > 1) " ×${l.n}" else "") +
@@ -193,7 +193,7 @@ private fun ColumnScope.Pillar(st: NowState, all: List<TimedLesson>, now: Instan
     val f = st.focus
     if (f == null) { T("—", c.ink, 20, FontWeight.Bold); return }
     T(if (st.current != null) "до ${f.endText}" else f.lesson.t, accentOf(f.lesson, c), 11, FontWeight.Bold)
-    T(f.lesson.r.ifEmpty { "—" }, inkOf(f.lesson, c), 22, FontWeight.Bold)
+    T(f.lesson.shortRoom.ifEmpty { "—" }, inkOf(f.lesson, c), 22, FontWeight.Bold)
     T(Schedule.shortName(f.lesson.s), c.ink, 11, FontWeight.Medium, lines = 2)
     Spacer(GlanceModifier.height(8.dp))
     upcoming(all, st, now, capacity(inner - 80)).forEach { r ->
@@ -202,7 +202,7 @@ private fun ColumnScope.Pillar(st: NowState, all: List<TimedLesson>, now: Instan
                               modifier = GlanceModifier.padding(top = 4.dp))
             is UpRow.Item -> Column(GlanceModifier.padding(vertical = 2.dp)) {
                 T(r.l.lesson.t, c.muted, 10, FontWeight.Bold)
-                T(r.l.lesson.r.ifEmpty { "—" }, inkOf(r.l.lesson, c), 14, FontWeight.Bold)
+                T(r.l.lesson.shortRoom.ifEmpty { "—" }, inkOf(r.l.lesson, c), 14, FontWeight.Bold)
             }
         }
     }
@@ -215,7 +215,7 @@ private fun ColumnScope.Micro(st: NowState, c: Swatch) {
            horizontalAlignment = Alignment.CenterHorizontally) {
         if (f == null) { T("—", c.ink, 20, FontWeight.Bold); return@Column }
         T(if (st.current != null) "до ${f.endText}" else f.lesson.t, accentOf(f.lesson, c), 11, FontWeight.Bold)
-        T(f.lesson.r.ifEmpty { "—" }, inkOf(f.lesson, c), 22, FontWeight.Bold)
+        T(f.lesson.shortRoom.ifEmpty { "—" }, inkOf(f.lesson, c), 22, FontWeight.Bold)
     }
 }
 
@@ -227,14 +227,14 @@ private fun ColumnScope.Strip(st: NowState, all: List<TimedLesson>, now: Instant
         Column(GlanceModifier.width(if (wide) 110.dp else 90.dp)) {
             T(headline(st, f).substringAfter("· ").let { if (st.current != null) "до ${f.endText}" else it },
               accentOf(f.lesson, c), 11, FontWeight.Bold)
-            T(f.lesson.r.ifEmpty { "—" }, inkOf(f.lesson, c), 26, FontWeight.Bold)
+            T(f.lesson.shortRoom.ifEmpty { "—" }, inkOf(f.lesson, c), 26, FontWeight.Bold)
         }
         Column(GlanceModifier.defaultWeight()) {
             T(Schedule.shortName(f.lesson.s), c.ink, 13, FontWeight.Medium)
             T(Schedule.typeLabel(f.lesson.ty) + if (f.lesson.te.isNotEmpty()) " · " + f.lesson.te.substringBefore(",") else "",
               c.muted, 11)
             val next = (upcoming(all, st, now, 2).firstOrNull { it is UpRow.Item } as? UpRow.Item)?.l
-            if (next != null && wide) T("потом ${next.lesson.t} · ${next.lesson.r}", c.muted, 11, FontWeight.Medium)
+            if (next != null && wide) T("потом ${next.lesson.t} · ${next.lesson.shortRoom}", c.muted, 11, FontWeight.Medium)
         }
     }
 }
@@ -266,7 +266,7 @@ private fun ColumnScope.TwoColumns(st: NowState, all: List<TimedLesson>, now: In
             if (f == null) NoMore(c) else {
                 val l = f.lesson
                 T(headline(st, f), accentOf(l, c), 10, FontWeight.Bold)
-                T(l.r.ifEmpty { "—" }, inkOf(l, c), 34, FontWeight.Bold)
+                T(l.shortRoom.ifEmpty { "—" }, inkOf(l, c), 34, FontWeight.Bold)
                 Spacer(GlanceModifier.defaultWeight())
                 T(Schedule.shortName(l.s), c.ink, 13, FontWeight.Medium, lines = 2)
                 T(Schedule.typeLabel(l.ty) + (if (l.n > 1) " ×${l.n}" else "") +
@@ -285,7 +285,7 @@ private fun ColumnScope.TwoColumns(st: NowState, all: List<TimedLesson>, now: In
                     Row(GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
                         T(l.lesson.t, c.muted, 12, FontWeight.Bold, modifier = GlanceModifier.width(44.dp))
                         T(Schedule.shortName(l.lesson.s), c.ink, 12, FontWeight.Medium, modifier = GlanceModifier.defaultWeight())
-                        T(l.lesson.r, inkOf(l.lesson, c), 13, FontWeight.Bold)
+                        T(l.lesson.shortRoom, inkOf(l.lesson, c), 13, FontWeight.Bold)
                     }
                 }
                 // Few classes: keep them at the top instead of stretching 1–2 rows over the whole height.
@@ -302,7 +302,7 @@ private fun FocusRow(st: NowState, c: Swatch, roomSize: Int) {
     val l = f.lesson
     T(headline(st, f), accentOf(l, c), 10, FontWeight.Bold)
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        T(l.r.ifEmpty { "—" }, inkOf(l, c), roomSize, FontWeight.Bold)
+        T(l.shortRoom.ifEmpty { "—" }, inkOf(l, c), roomSize, FontWeight.Bold)
         Spacer(GlanceModifier.width(14.dp))
         Column(GlanceModifier.defaultWeight()) {
             T(Schedule.shortName(l.s), c.ink, 15, FontWeight.Medium, lines = 2)

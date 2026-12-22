@@ -184,8 +184,9 @@ object DayShare {
             val x0 = pad + 12 * d
             cv.drawText(l.t, x0, y + 26 * d, paint(ink, 16f, true))
             cv.drawText(t.endText, x0, y + 46 * d, paint(muted, 13f))
-            val roomW = roomP.measureText(l.r)
-            cv.drawText(l.r, w - pad - 12 * d - roomW, y + 28 * d, roomP)
+            val room = ellipsize(l.shortRoom, roomP, 130 * d)
+            val roomW = roomP.measureText(room)
+            cv.drawText(room, w - pad - 12 * d - roomW, y + 28 * d, roomP)
             val x1 = x0 + 62 * d
             val maxW = w - pad - 24 * d - roomW - x1
             val subj = paint(ink, 16f, true).apply { isStrikeThruText = l.isCancelled }

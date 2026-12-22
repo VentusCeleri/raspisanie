@@ -622,7 +622,10 @@ private fun NowCard(lessons: List<TimedLesson>, now: Instant, c: Swatch,
             else -> "СЛЕДУЮЩАЯ · ${Schedule.relativeDay(f.day).uppercase()} В ${l.t}"
         }
         Text(head, color = if (l.isExam) c.exam else c.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Row(verticalAlignment = Alignment.Bottom) {
+        if (l.hasLongRoom) {
+            Text(l.r, color = if (l.isExam) c.exam else c.ink, fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.Black)
+            Text("${l.t}–${f.endText}", color = c.muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        } else Row(verticalAlignment = Alignment.Bottom) {
             Text(l.r.ifEmpty { "—" }, color = if (l.isExam) c.exam else c.ink, fontSize = 44.sp,
                  fontWeight = FontWeight.Black, maxLines = 1, modifier = Modifier.weight(1f))
             Text("${l.t}–${f.endText}", color = c.muted, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -700,6 +703,9 @@ private fun LessonRow(item: TimedLesson, now: Instant, c: Swatch, teachers: Map<
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(l.s, color = c.ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, textDecoration = strike)
+            // A long name on the right would leave no width for the subject.
+            if (l.hasLongRoom) Text(l.r, color = if (l.isExam) c.exam else c.ink, fontSize = 15.sp,
+                                    fontWeight = FontWeight.Black, textDecoration = strike)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (l.ty.isNotEmpty()) Tag(l.ty, if (l.isExam) c.exam else c.accent)
                 if (l.sg != 0) Tag("${l.sg} подгр.", c.muted)
@@ -715,7 +721,7 @@ private fun LessonRow(item: TimedLesson, now: Instant, c: Swatch, teachers: Map<
             }
             if (l.note.isNotEmpty()) Text(l.note, color = c.exam, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text(l.r.ifEmpty { "—" }, color = if (l.isExam) c.exam else c.ink, fontSize = 20.sp,
+        if (!l.hasLongRoom) Text(l.r.ifEmpty { "—" }, color = if (l.isExam) c.exam else c.ink, fontSize = 20.sp,
              fontWeight = FontWeight.Black, textDecoration = strike)
     }
 }
@@ -735,9 +741,9 @@ private fun ExamRow(e: TimedLesson, c: Swatch) {
             Text(Schedule.dayLabel(e.day), color = c.exam, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(e.lesson.s, color = c.ink, fontWeight = FontWeight.SemiBold)
         }
-        Column(horizontalAlignment = Alignment.End) {
+        Column(Modifier.widthIn(max = 150.dp), horizontalAlignment = Alignment.End) {
             Text(e.lesson.t, color = c.muted)
-            Text(e.lesson.r, color = c.ink, fontWeight = FontWeight.Bold)
+            Text(e.lesson.shortRoom, color = c.ink, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1066,6 +1072,16 @@ private fun SettingsScreen(vm: AppViewModel, s: AppSettings, c: Swatch, onGroups
                 Card(c) {
                     Text("Поделиться приложением", color = c.accent, fontSize = 16.sp,
                          modifier = Modifier.fillMaxWidth().clickable { shareApp(ctx) }.padding(vertical = 6.dp))
+                }
+            }
+            item { Header("Обратная связь", c) }
+            item {
+                Card(c) {
+                    Text("Написать автору в Telegram", color = c.accent, fontSize = 16.sp,
+                         modifier = Modifier.fillMaxWidth().clickable {
+                             ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Repository.CONTACT_URL)))
+                         }.padding(vertical = 6.dp))
+                    Text("Нашёл ошибку или есть идея — пиши.", color = c.muted, fontSize = 13.sp)
                 }
             }
             item { Header("О приложении", c) }

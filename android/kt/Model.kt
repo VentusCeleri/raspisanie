@@ -20,6 +20,15 @@ data class Lesson(
     val isCancelled: Boolean get() = st.isNotEmpty()
     val isExam: Boolean get() = ty == "Экзамен"
 
+    /** A named hall («Большая академическая аудитория им. В.Н.Виноградова (БАА)») instead of a number. */
+    val hasLongRoom: Boolean get() = r.length > 10
+    /** For tight places (widgets, shared picture): the abbreviation in brackets, if there is one. */
+    val shortRoom: String get() {
+        if (!hasLongRoom || !r.endsWith(")") || '(' !in r) return r
+        val abbr = r.substringAfterLast('(').dropLast(1)
+        return if (abbr.isEmpty() || abbr.length > 10) r else abbr
+    }
+
     companion object {
         fun parse(o: JSONObject): Lesson? = runCatching {
             Lesson(

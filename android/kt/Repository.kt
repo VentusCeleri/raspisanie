@@ -92,6 +92,8 @@ object Repository {
     const val MIRROR = "https://storage.yandexcloud.net/pary-rgu/"
     val DATA_BASES = listOf(MIRROR, SITE)
     const val SHARE_URL = SITE + "app.html"
+    /** Личный Telegram автора — жалобы и предложения (Макс, 22.12.2026). */
+    const val CONTACT_URL = "https://t.me/Max_Neftega3"
     const val SHARE_MESSAGE = "Пары РГУ — расписание Губкина в телефоне"
     val legacyGroup = GroupInfo(9209, "РН-23-04", "")
 
