@@ -33,7 +33,7 @@ struct DayShareCard: View {
                         if l.isCancelled { Text(l.st).font(.system(size: 13, weight: .semibold)).foregroundStyle(c.exam) }
                     }
                     Spacer(minLength: 8)
-                    Text(l.r).font(.system(size: 17, weight: .bold))
+                    Text(l.shortRoom).font(.system(size: 17, weight: .bold))
                 }
                 .foregroundStyle(c.ink)
                 .padding(12)

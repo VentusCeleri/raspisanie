@@ -12,6 +12,8 @@ enum ScheduleSource {
     static let site = URL(string: "https://ventusceleri.github.io/raspisanie/")!
     /// Data mirrors in order: Yandex Object Storage (Russia) first, GitHub Pages as a fallback.
     static let dataBases = [URL(string: "https://storage.yandexcloud.net/pary-rgu/")!, site]
+    /// Личный Telegram автора — жалобы и предложения (Макс, 22.12.2026).
+    static let contactURL = URL(string: "https://t.me/Max_Neftega3")!
     /// Landing page that picks App Store / APK by platform — what we share.
     static let shareURL = URL(string: "https://ventusceleri.github.io/raspisanie/app.html")!
     static let shareMessage = "Пары РГУ — расписание Губкина в телефоне"

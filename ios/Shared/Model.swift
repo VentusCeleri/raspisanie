@@ -61,6 +61,15 @@ struct Lesson: Decodable, Hashable, Identifiable {
     var isCancelled: Bool { !st.isEmpty }
     var isExam: Bool { ty == "Экзамен" }
 
+    /// A named hall («Большая академическая аудитория им. В.Н.Виноградова (БАА)») instead of a number.
+    var hasLongRoom: Bool { r.count > 10 }
+    /// For tight places (widgets, Live Activity, shared picture): the abbreviation in brackets, if there is one.
+    var shortRoom: String {
+        guard hasLongRoom, r.hasSuffix(")"), let open = r.lastIndex(of: "(") else { return r }
+        let abbr = r[r.index(after: open)...].dropLast()
+        return abbr.isEmpty || abbr.count > 10 ? r : String(abbr)
+    }
+
     private enum CodingKeys: String, CodingKey { case d, t, n, s, ty, r, te, sg, note, st, mil, g }
 
     init(d: String, t: String, n: Int = 1, s: String, ty: String = "", r: String = "", te: String = "",

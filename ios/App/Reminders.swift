@@ -66,7 +66,7 @@ enum LivePair {
         let next = live.dropFirst().first { $0.start >= cur.end && $0.day == cur.day }
         let l = cur.lesson
         let state = PairAttributes.ContentState(
-            subject: Schedule.shortName(l.s), kind: Schedule.typeLabel(l.ty), room: l.r, teacher: l.te,
+            subject: Schedule.shortName(l.s), kind: Schedule.typeLabel(l.ty), room: l.shortRoom, teacher: l.te,
             start: cur.start, end: cur.end,
             next: next.map { "Дальше: \(Schedule.shortName($0.lesson.s)) в \($0.lesson.t)"
                 + ($0.lesson.r.isEmpty ? "" : ", ауд. \($0.lesson.r)") })

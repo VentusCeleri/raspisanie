@@ -154,6 +154,17 @@ struct SettingsView: View {
                 }
                 .listRowBackground(c.card)
 
+                Section {
+                    Link(destination: ScheduleSource.contactURL) {
+                        Label("Написать автору в Telegram", systemImage: "paperplane")
+                    }
+                } header: {
+                    Text("Обратная связь")
+                } footer: {
+                    Text("Нашёл ошибку или есть идея — пиши.")
+                }
+                .listRowBackground(c.card)
+
                 Section("О приложении") {
                     if let updated = model.data?.meta.updated, !updated.isEmpty {
                         LabeledContent("Данные из ЛК", value: updated)

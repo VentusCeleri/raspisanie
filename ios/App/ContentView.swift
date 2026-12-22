@@ -203,7 +203,13 @@ struct NowCard: View {
                     .foregroundStyle(c.muted)
                 // Room and time side by side; with very large text the time drops under the room
                 // instead of breaking after the dash.
-                ViewThatFits(in: .horizontal) {
+                if f.lesson.hasLongRoom {
+                    Text(f.lesson.r)
+                        .font(.system(.title2, design: .rounded).weight(.heavy))
+                        .foregroundStyle(f.lesson.isExam ? c.exam : c.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    time
+                } else { ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline) {
                         room.lineLimit(1).fixedSize()
                         Spacer()
@@ -213,7 +219,7 @@ struct NowCard: View {
                         room.lineLimit(1).minimumScaleFactor(0.5)
                         time.lineLimit(1).minimumScaleFactor(0.6)
                     }
-                }
+                } }
                 Text(f.lesson.s)
                     .font(.headline)
                     .foregroundStyle(c.ink)
@@ -382,7 +388,7 @@ struct LessonRow: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                         Spacer(minLength: 8)
-                        room(l)
+                        if !l.hasLongRoom { room(l) }
                     }
                     details(l)
                 }
@@ -400,7 +406,7 @@ struct LessonRow: View {
 
                     details(l)
                     Spacer(minLength: 4)
-                    room(l)
+                    if !l.hasLongRoom { room(l) }
                 }
             }
         }
@@ -409,6 +415,7 @@ struct LessonRow: View {
         .opacity(l.isCancelled ? 0.55 : (item.end < Date() ? 0.6 : 1))
     }
 
+    /// Room number on the right, one line. Long names go to `details`: here they would stretch the whole screen.
     private func room(_ l: Lesson) -> some View {
         Text(l.r.isEmpty ? "—" : l.r)
             .font(.title3.weight(.heavy).monospacedDigit())
@@ -424,6 +431,13 @@ struct LessonRow: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(c.ink)
                 .strikethrough(l.isCancelled)
+            if l.hasLongRoom {
+                Text(l.r)
+                    .font(.subheadline.weight(.heavy))
+                    .foregroundStyle(l.isExam ? c.exam : c.ink)
+                    .strikethrough(l.isCancelled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 6) {
                 if !l.ty.isEmpty { Tag(text: l.ty, color: l.isExam ? c.exam : c.accent) }
                 if l.sg != 0 { Tag(text: "\(l.sg) подгр.", color: c.muted) }

@@ -296,7 +296,7 @@ struct PairsWidgetView: View {
     private var inline: some View {
         Group {
             if let f = state.focus {
-                Text("\(f.lesson.t) · \(f.lesson.r) · \(Schedule.shortName(f.lesson.s))")
+                Text("\(f.lesson.t) · \(f.lesson.shortRoom) · \(Schedule.shortName(f.lesson.s))")
             } else {
                 Text("Пар нет")
             }
@@ -306,7 +306,7 @@ struct PairsWidgetView: View {
     private var circular: some View {
         VStack(spacing: 0) {
             Text(state.focus?.lesson.t ?? "—").font(.system(size: 11))
-            Text(state.focus?.lesson.r ?? "")
+            Text(state.focus?.lesson.shortRoom ?? "")
                 .font(.system(size: 15, weight: .bold))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
@@ -342,7 +342,7 @@ struct PairsWidgetView: View {
         }
         return VStack(alignment: h, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(f.lesson.r.isEmpty ? "—" : f.lesson.r)
+                Text(f.lesson.shortRoom.isEmpty ? "—" : f.lesson.shortRoom)
                     .font(.system(size: 34, weight: .bold, design: .rounded))
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
@@ -361,7 +361,7 @@ struct PairsWidgetView: View {
 
     private func rectangularClassic(_ f: TimedLesson, h: HorizontalAlignment) -> some View {
         VStack(alignment: h, spacing: 1) {
-            Text(state.current != nil ? "до \(f.endText) · ауд. \(f.lesson.r)" : "\(f.lesson.t) · ауд. \(f.lesson.r)")
+            Text(state.current != nil ? "до \(f.endText) · ауд. \(f.lesson.shortRoom)" : "\(f.lesson.t) · ауд. \(f.lesson.shortRoom)")
                 .font(.headline)
                 .widgetAccentable()
             Text("\(Schedule.shortName(f.lesson.s)) (\(Schedule.typeLabel(f.lesson.ty)))")
@@ -384,7 +384,7 @@ struct PairsWidgetView: View {
             focusBlock(big: false)
             Spacer(minLength: 0)
             if let n = state.rest.first {
-                Text("потом \(n.lesson.t) · \(n.lesson.r)" + (state.rest.count > 1 ? "  +\(state.rest.count - 1)" : ""))
+                Text("потом \(n.lesson.t) · \(n.lesson.shortRoom)" + (state.rest.count > 1 ? "  +\(state.rest.count - 1)" : ""))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(c.muted)
                     .lineLimit(1)
@@ -452,7 +452,7 @@ struct PairsWidgetView: View {
                 .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(f.lesson.isExam ? c.exam : c.accent)
                 .lineLimit(1)
-            Text(f.lesson.r.isEmpty ? "—" : f.lesson.r)
+            Text(f.lesson.shortRoom.isEmpty ? "—" : f.lesson.shortRoom)
                 .font(.system(size: big ? 40 : 34, weight: .heavy, design: .rounded))
                 .foregroundStyle(f.lesson.isExam ? c.exam : c.ink)
                 .lineLimit(1)
@@ -498,7 +498,7 @@ struct PairsWidgetView: View {
                         .foregroundStyle(c.ink)
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(l.lesson.r)
+                    Text(l.lesson.shortRoom)
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(l.lesson.isExam ? c.exam : c.ink)
                         .lineLimit(1)
